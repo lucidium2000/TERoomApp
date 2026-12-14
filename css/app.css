@@ -1340,11 +1340,14 @@ html.flight-hot, html.flight-hot * { cursor: pointer !important; }
 
 /* Layers panel: one button instead of the column of options (Radar keeps its own) */
 body.layers-panel .wxbar .radar-btn:not(.layers-btn):not(#radarBtn) { display: none; }
-.layers-btn { pointer-events: auto; margin-top: .45em; display: inline-flex; align-items: center; gap: .45em; cursor: pointer;
-  font: inherit; font-size: .62em; font-weight: 700; letter-spacing: .02em; color: #e0f2fe; padding: .45em .8em; border-radius: 999px;
-  background: rgba(15, 23, 42, .7); border: 1px solid rgba(125, 211, 252, .45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-.layers-btn[aria-expanded="true"] { background: rgba(125, 211, 252, .2); }
-.layers-btn .layers-n { min-width: 1.5em; padding: .05em .4em; border-radius: 999px; background: #38bdf8; color: #0b1222; font-size: .85em; text-align: center; }
+.layers-btn { pointer-events: auto; margin-top: .6em; display: inline-flex; align-items: center; gap: .45em; cursor: pointer;
+  font: inherit; font-size: 1.24em; font-weight: 700; letter-spacing: .02em; color: #fff; padding: .45em .9em; border-radius: 999px;
+  background: rgba(15, 23, 42, .8); border: 2px solid var(--net); box-shadow: 0 0 0 1px rgba(241, 94, 34, .25), 0 0 14px rgba(241, 94, 34, .45);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.layers-btn svg { width: 1.15em; height: 1.15em; color: var(--net); }
+.layers-btn:hover { background: rgba(241, 94, 34, .14); }
+.layers-btn[aria-expanded="true"] { background: rgba(241, 94, 34, .22); }
+.layers-btn .layers-n { min-width: 1.5em; padding: .05em .4em; border-radius: 999px; background: var(--net); color: #fff; font-size: .8em; text-align: center; }
 .layers-btn .layers-n:empty { display: none; }
 .layers-pop { position: fixed; z-index: 45; width: min(22em, calc(100vw - 32px)); max-height: 75vh; overflow-y: auto;
   font-size: calc(16px * var(--ui-zoom, .8)); color: #e2e8f0; border-radius: 16px; padding: .3em .4em .6em;
