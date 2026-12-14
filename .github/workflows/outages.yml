@@ -26,6 +26,7 @@ on:
 
 permissions:
   contents: write
+  actions: write   # to queue the next run
 
 # One run at a time; a newer one waits in the queue and takes over when the
 # current one ends (so there's no gap between them).
@@ -45,6 +46,21 @@ jobs:
       # variables > Actions > Variables). Unset: no weather line.
       WEATHER_POINT: ${{ vars.WEATHER_POINT }}
     steps:
+      # GitHub's schedule often skips hours, so each run queues the next one
+      # itself (workflow_dispatch is allowed from the job's own token). It
+      # waits behind this run in the concurrency group and starts as soon as
+      # this one ends - even if this one fails. The schedule stays as a backup.
+      # To stop the chain: disable the workflow in the Actions tab.
+      - name: Queue the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          waiting=0
+          for st in queued pending waiting requested; do
+            n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow outages.yml --status $st --json databaseId -q length 2>/dev/null || echo 0)
+            waiting=$((waiting + n))
+          done
+          if [ "$waiting" -gt 0 ]; then echo "a next run is already queued"; else gh workflow run outages.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" && echo "queued the next run"; fi
       - uses: actions/checkout@v4
 
       # runner.temp isn't available at job level, so set the paths here.

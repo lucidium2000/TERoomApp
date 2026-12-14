@@ -5,41 +5,73 @@ name: Refresh forecast radar
 # to the `forecast` branch, which the globe reads from raw.githubusercontent.com.
 # A new GFS run comes out every 6 hours; the frames move along every hour.
 # Its own branch, force-pushed as one commit.
+#
+# GitHub's schedule often skips hours, so (like the outage job) each run keeps
+# going for nearly the 6-hour limit, rebuilding every hour, and queues the next
+# run itself; the schedule stays as a backup.
 
 on:
   schedule:
-    - cron: '20 * * * *'
+    - cron: '20 */3 * * *'
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write   # to queue the next run
 
 concurrency:
   group: forecast-radar
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 358
+    env:
+      EVERY_MIN: 60
+      RUN_MIN: 345
     steps:
+      # Queue the next run: it waits behind this one and starts when it ends.
+      # To stop the chain: disable the workflow in the Actions tab.
+      - name: Queue the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          waiting=0
+          for st in queued pending waiting requested; do
+            n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow forecast.yml --status $st --json databaseId -q length 2>/dev/null || echo 0)
+            waiting=$((waiting + n))
+          done
+          if [ "$waiting" -gt 0 ]; then echo "a next run is already queued"; else gh workflow run forecast.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" && echo "queued the next run"; fi
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install -q eccodes numpy pillow
-      - name: Build frames
+      - name: Build and publish every hour
         env:
           FC_HOURS: '8'
-        run: python scripts/forecast-radar.py "$RUNNER_TEMP/forecast"
-      - name: Publish
-        env:
           PUSH_URL: https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
         run: |
-          cd "$RUNNER_TEMP/forecast"
-          git init -q -b forecast
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Forecast radar $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push -q --force "$PUSH_URL" forecast:forecast
+          OUT="$RUNNER_TEMP/forecast"; mkdir -p "$OUT"
+          push() {
+            ( cd "$OUT"
+              [ -d .git ] || { git init -q -b forecast; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"; }
+              git add -A
+              git commit -q --amend -m "$1" 2>/dev/null || git commit -q -m "$1"
+              for i in 1 2 3 4; do git push -q --force "$PUSH_URL" forecast:forecast && return 0; echo "push failed ($i), retrying"; sleep $((i * 10)); done
+              return 1 )
+          }
+          end=$(( $(date +%s) + RUN_MIN * 60 )); round=0
+          while :; do
+            round=$((round + 1)); start=$(date +%s)
+            if python scripts/forecast-radar.py "$OUT"; then
+              push "Forecast radar $(date -u +%Y-%m-%dT%H:%MZ)" || echo "::warning::forecast push failed"
+            else
+              echo "::warning::forecast build failed; trying again next round"
+            fi
+            now=$(date +%s)
+            [ $(( now + EVERY_MIN * 60 )) -gt "$end" ] && break
+            wait=$(( EVERY_MIN * 60 - (now - start) )); [ "$wait" -gt 0 ] && sleep "$wait"
+          done
+          echo "Done after $round rounds; the next run takes over."

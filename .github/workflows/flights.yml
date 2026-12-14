@@ -21,6 +21,7 @@ on:
 
 permissions:
   contents: write
+  actions: write   # to queue the next run
 
 concurrency:
   group: flight-data
@@ -36,6 +37,21 @@ jobs:
       OPENSKY_CLIENT_SECRET: ${{ secrets.OPENSKY_CLIENT_SECRET }}
       RUN_MIN: 345
     steps:
+      # GitHub's schedule often skips hours, so each run queues the next one
+      # itself (workflow_dispatch is allowed from the job's own token). It
+      # waits behind this run in the concurrency group and starts as soon as
+      # this one ends - even if this one fails. The schedule stays as a backup.
+      # To stop the chain: disable the workflow in the Actions tab.
+      - name: Queue the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          waiting=0
+          for st in queued pending waiting requested; do
+            n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow flights.yml --status $st --json databaseId -q length 2>/dev/null || echo 0)
+            waiting=$((waiting + n))
+          done
+          if [ "$waiting" -gt 0 ]; then echo "a next run is already queued"; else gh workflow run flights.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" && echo "queued the next run"; fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:

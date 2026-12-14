@@ -1341,9 +1341,14 @@ html.flight-hot, html.flight-hot * { cursor: pointer !important; }
 /* Layers panel: one button instead of the column of options (Radar keeps its own) */
 body.layers-panel .wxbar .radar-btn:not(.layers-btn):not(#radarBtn) { display: none; }
 .layers-btn { pointer-events: auto; margin-top: .6em; display: inline-flex; align-items: center; gap: .45em; cursor: pointer;
-  font: inherit; font-size: 1.24em; font-weight: 700; letter-spacing: .02em; color: #fff; padding: .45em .9em; border-radius: 999px;
+  position: relative; font: inherit; font-size: .93em; font-weight: 700; letter-spacing: .02em; color: #fff; padding: .45em .9em; border-radius: 999px;
   background: rgba(15, 23, 42, .8); border: 2px solid var(--net); box-shadow: 0 0 0 1px rgba(241, 94, 34, .25), 0 0 14px rgba(241, 94, 34, .45);
   backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.layers-btn::after { content: ''; position: absolute; inset: -2px; border-radius: inherit; pointer-events: none;
+  box-shadow: 0 0 0 2px rgba(255, 140, 80, .9), 0 0 18px 2px rgba(241, 94, 34, .7); opacity: 0; animation: layers-pulse 2.4s ease-in-out infinite; }
+@keyframes layers-pulse { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .layers-btn::after { animation: none; } }
+.layers-btn[aria-expanded="true"]::after { animation: none; opacity: 0; }
 .layers-btn svg { width: 1.15em; height: 1.15em; color: var(--net); }
 .layers-btn:hover { background: rgba(241, 94, 34, .14); }
 .layers-btn[aria-expanded="true"] { background: rgba(241, 94, 34, .22); }
