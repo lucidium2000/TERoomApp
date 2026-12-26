@@ -194,7 +194,7 @@
     const tgt = layoutCache || (layoutCache = measureLayout());
     if (!layCur) { layCur = { ...tgt }; return; }
     const f = 1 - Math.pow(0.88, dt / 16);
-    for (const k of ['cx', 'cy', 'base']) layCur[k] += (tgt[k] - layCur[k]) * f;
+    for (const k of ['cx', 'cy', 'base']) layCur[k] += (tgt[k] + (k === 'cy' && S.shot ? S.shot.dy : 0) - layCur[k]) * f;
   }
   function invalidateLayout(snap) { layoutCache = null; if (snap) layCur = null; }
   function measureLayout() {
@@ -1487,10 +1487,40 @@
     view.lat = clampLat(view.lat + v.lat * dt);
   }
 
+  /** A holiday moment at the North Pole (the New Year's ball, js/newyear.js):
+   *  the tour waits while the view pulls back until the top of the pole fits
+   *  under the banner, then goes back to its outage. Never while someone is
+   *  using the globe, and touching it ends it. */
+  const SHOT_IDLE_MS = 20000, SHOT_ZOOM_MIN = 0.45;
+  function stepShot(now) {
+    const want = cam && window.Holiday && window.Holiday.on ? window.Holiday.shot() : null;
+    if (!want && !S.shot) return;
+    const free = !(S.dragging || S.grab || S.spin || S.guideOpen || S.pathOpen) && (S.touring || now - S.lastInput > SHOT_IDLE_MS);
+    if (want && free) {
+      if (!S.shot || S.shot.key !== want.key || (S.flight && S.flight !== S.shot.flight)) {
+        const L = layoutCache || (layoutCache = measureLayout()), dy = S.h * 0.07, f = want.lat * RAD;
+        let zoom = DEFAULT_ZOOM;
+        for (; zoom > SHOT_ZOOM_MIN; zoom -= 0.01) {
+          const c = makeCamera({ cx: L.cx, cy: L.cy + dy }, L.base * zoom, want.lon, want.lat, { x: 0, y: 0 });
+          if (c.C[1] - c.Rw * want.top * Math.cos(f) * c.D / (c.C[2] - c.Rw * want.top * Math.sin(f) + c.D) >= want.y) break;
+        }
+        S.flight = { interp: d3.geoInterpolate([view.lon, view.lat], [want.lon, want.lat]), z0: view.zoom, z1: zoom, lift: 0, t0: now, dur: 2800 };
+        S.vel.lon = S.vel.lat = 0;
+        S.shot = { key: want.key, flight: S.flight, dy };
+      }
+      S.tourT0 = now;
+    } else {
+      S.shot = null;
+      if (!free) return;
+      if (S.selected) flyTo(S.selected, 2600); else zoomTo(DEFAULT_ZOOM);
+    }
+  }
+
   function step(now, dt) {
     if (S.follow && S.follow.lon != null) { stepFollow(dt); return; }
     if (S.grabTarget) view.zoom += (S.grabTarget - view.zoom) * (1 - Math.pow(0.8, dt / 16));
     if (S.grab) { for (let left = Math.min(dt, 100); left > 0; left -= 16) stepGrab(now, Math.min(16, left)); }
+    stepShot(now);
     if (S.spin) {
       const sp = S.spin, t = Math.min(1, (now - sp.t0) / sp.dur);
       view.lon = wrapLon(sp.from + sp.total * (1 - Math.pow(1 - t, 4)));
@@ -1511,7 +1541,7 @@
       // Inertia after a flick, then a slow idle spin.
       if (Math.abs(S.vel.lon) > 0.0005 || Math.abs(S.vel.lat) > 0.0005) {
         coast(Math.min(dt, 100));
-      } else if (!S.selected && now - S.lastInput > SPIN_RESUME_MS) {
+      } else if (!S.selected && !S.shot && now - S.lastInput > SPIN_RESUME_MS) {
         // With a path trace open, the globe drifts a third slower.
         view.lon = wrapLon(view.lon + (CFG.spinDegPerS * (S.pathOpen ? 2 / 3 : 1) * dt) / 1000);
         view.lat += (18 - view.lat) * 0.0006 * dt / 16;      // drift back to a pleasant tilt

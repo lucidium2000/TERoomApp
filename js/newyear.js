@@ -2,9 +2,9 @@
 /* New Year around the world (the Holiday switch, Dec 26 - Jan 1; js/holiday.js).
  *
  * Before New Year's Eve: a countdown to this device's midnight, light confetti,
- * a star with the new year above the pole and a ThousandEyes crystal ball that
- * drops down a lit pole now and then; for each midnight on the way, and biggest
- * of all for this device's own, it's a real countdown. From the
+ * and a ThousandEyes crystal ball glowing on a pole at the North Pole. For each
+ * midnight on the way, and biggest of all for this device's own, the view pulls
+ * back, the ball drops, the year lights up and rings run down the globe. From the
  * first midnight (Kiribati, 10:00 UTC on Dec 31): fireworks over each city as
  * it reaches the new year, a golden midnight line sweeping west, and a banner
  * naming who just celebrated and who's next. City times come from the
@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   if (!window.Holiday || !window.Santa) return;
-  const { star, bubble, bannerBox, hush } = window.Santa.kit;
+  const { bannerBox } = window.Santa.kit;
   const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
   // [name, lon, lat, time zone]. The first of each midnight is the one named first.
@@ -92,6 +92,22 @@
     return `${d ? d + 'd ' : ''}${d || h ? two(h) + 'h ' : ''}${two(m)}m ${two(s % 60)}s`;
   }
   const short = (ms) => { if (ms < MIN) return `${Math.ceil(ms / 1000)} s`; const m = Math.ceil(ms / MIN); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ' ' + (m % 60) + 'm' : ''}` : `${m} min`; };
+  // On the banner until the first midnight, a new one every 20 seconds.
+  const SAYINGS = [
+    'ThousandEyes keeps watch until midnight.',
+    'New year, same true north: visibility.',
+    'Resolution #1: fewer war rooms.',
+    'Resolution #2: stop blaming the network. (Unless it is.)',
+    'New year, new hops. Same clear path.',
+    "Auld lang sign-in: we saw that outage coming.",
+    'Ten, nine, eight... still zero packet loss.',
+    'May your latency drop faster than the ball.',
+    'Out with the old routes, in with the new.',
+    'Toasting to dashboards that stay green.',
+    'Every time zone, every hop, one clear view.',
+    'This year: more agents, fewer mysteries.',
+    'Cheers to finding it before the first ticket.',
+  ];
   const names = (s) => s.names.slice(0, 2).join(' & ');
   function tick(el, ms) {
     const P = schedule(ms), left = P.local - ms;
@@ -99,7 +115,7 @@
     const head = left > 0 ? `Next stop: ${P.year}` : `Happy New Year ${P.year}!`;
     const clock = left > 0 ? countdown(left) : '';
     let line;
-    if (!past.length) line = 'ThousandEyes keeps watch until midnight.';
+    if (!past.length) line = SAYINGS[Math.floor(ms / 20e3) % SAYINGS.length];
     else if (next) line = `${names(past[past.length - 1])} ${ms - past[past.length - 1].at < 10 * MIN ? 'just reached' : 'already in'} ${P.year}. Next: ${next.names[0]} in ${short(next.at - ms)}`;
     else line = `The whole world is in ${P.year}. Here's to a year of clear visibility.`;
     const put = (sel, t) => { const n = el.querySelector(sel); if (n && n.textContent !== t) n.textContent = t; };
@@ -223,175 +239,214 @@
     if (any) { ctx.fillStyle = 'rgba(253,224,71,.9)'; ctx.fill(); }
   }
 
-  // ── The ball ──────────────────────────────────────────
-  // A crystal ball of lit facets with the logo round its middle. Pre-drawn as a
-  // few frames of turning by one facet, so they loop; the glints are live.
-  const BR = 40, HALF = 48, SC = 3, TURNS = 10, ROWS = 11, COLUMNS = 20, PERIOD = 46000;
-  let frames = null;
-  const logo = new Image();
-  logo.onload = () => { frames = null; };   // redrawn with the logo once it's in
-  logo.src = 'assets/te-logo.png';
-  function buildBall() {
-    frames = [];
-    const mix = (c, d, f) => c.map((v, i) => v + (d[i] - v) * f);
-    for (let f = 0; f < TURNS; f++) {
-      const c = document.createElement('canvas'); c.width = c.height = HALF * 2 * SC;
-      const g = c.getContext('2d');
-      g.scale(SC, SC); g.translate(HALF, HALF);
-      g.fillStyle = '#334155'; g.beginPath(); g.arc(0, 0, BR, 0, Math.PI * 2); g.fill();
-      g.save(); g.beginPath(); g.arc(0, 0, BR, 0, Math.PI * 2); g.clip();
-      const pt = (row, col) => {
-        const la = Math.PI * (row / ROWS - 0.5), lo = (col + f / TURNS) * 2 * Math.PI / COLUMNS;
-        return [Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)];
-      };
-      g.lineWidth = 0.35; g.strokeStyle = 'rgba(15,23,42,.55)'; g.lineJoin = 'round';
-      for (let r = 0; r < ROWS; r++) for (let q = 0; q < COLUMNS; q++) {
-        const A = pt(r, q), B = pt(r, q + 1), C = pt(r + 1, q + 1), D = pt(r + 1, q);
-        [[A, B, C], [A, C, D]].forEach((tri, i) => {   // each facet is two triangles, one catching more light
-          const n = [0, 1, 2].map((j) => (tri[0][j] + tri[1][j] + tri[2][j]) / 3);
-          if (n[2] < -0.05) return;
-          const lit = Math.max(0, -0.45 * n[0] - 0.6 * n[1] + 0.66 * n[2]);   // from the upper left
-          let col = mix([51, 85, 140], [226, 240, 255], Math.min(1, lit * 1.05));
-          col = mix(col, [241, 94, 34], 0.6 * Math.max(0, n[0] * 0.7 + n[1] * 0.55 - 0.1));   // orange glow from the lower right
-          col = mix(col, [255, 255, 255], i ? 0.22 * lit : 0);
-          g.fillStyle = `rgb(${col.map(Math.round).join()})`;
-          g.beginPath(); tri.forEach((v, j) => g[j ? 'lineTo' : 'moveTo'](v[0] * BR, v[1] * BR)); g.closePath(); g.fill(); g.stroke();
-        });
-      }
-      g.fillStyle = '#0b1424'; g.fillRect(-BR, -9.5, BR * 2, 19);
-      g.fillStyle = '#facc15'; g.fillRect(-BR, -10.3, BR * 2, 1.1); g.fillRect(-BR, 9.2, BR * 2, 1.1);
-      g.restore();
-      if (logo.complete && logo.naturalWidth) {
-        const z = Math.min(69 / logo.naturalWidth, 16 / logo.naturalHeight), lw = logo.naturalWidth * z, lh = logo.naturalHeight * z;
-        g.drawImage(logo, -lw / 2, -lh / 2, lw, lh);
-      }
-      g.strokeStyle = 'rgba(224,242,254,.8)'; g.lineWidth = 0.9; g.beginPath(); g.arc(0, 0, BR, 0, Math.PI * 2); g.stroke();
-      g.fillStyle = '#facc15'; g.fillRect(-5, -BR - 3.5, 10, 4.5);   // the cap it hangs from
-      frames.push(c);
+  // ── The ball at the North Pole ─────────────────────────────────
+  // The globe is the building: a pole stands on the North Pole with a crystal
+  // ball on it. It rests there, small and glowing, until a midnight comes; then
+  // the pole rises, the ball slides down it, the year lights up and rings of
+  // light run down the Earth. The ball (a rippling light show over triangles of
+  // crystal) and the sign are pre-drawn: too many shapes to draw every frame.
+  const BIG = { drop: 60e3, stay: 25e3 };    // this device's own midnight
+  const ZONE = { drop: 20e3, stay: 12e3 };   // every other one on the way
+  const FADE = 1500, LEAD = 3000;            // the pole rising; the camera sets off this long before a drop
+  const TOP = 1.8, HIGH = 1.6, LOW = 1.27, REST = 1.1;   // Earth radii: pole top, ball at the start, landed, at rest
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  const smooth = (v) => v * v * (3 - 2 * v);
+  const rnd = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+
+  const BR = 88, HALF = 92, STEPS = 28, LOOP = 2600;
+  let facets = null;
+  const frames = [];
+  function cutFacets() {
+    const ROWS = 19, COLS = 38, tilt = 0.28, dl = Math.PI / ROWS, dw = 2 * Math.PI / COLS;
+    const pt = (la, lo) => { const x = Math.cos(la) * Math.sin(lo), y = -Math.sin(la), z = Math.cos(la) * Math.cos(lo); return [x, y * Math.cos(tilt) + z * Math.sin(tilt), z * Math.cos(tilt) - y * Math.sin(tilt)]; };
+    facets = [];
+    for (let r = 0; r < ROWS; r++) for (let q = 0; q < COLS; q++) {
+      const a = r * dl - Math.PI / 2, o0 = (r % 2) * dw / 2, o1 = ((r + 1) % 2) * dw / 2, s = o1 > o0 ? 0 : 1;
+      const A = pt(a, q * dw + o0), B = pt(a, (q + 1) * dw + o0), C = pt(a + dl, (q + s) * dw + o1), D = pt(a + dl, (q + s + 1) * dw + o1);
+      [[A, B, C], [B, C, D]].forEach((tri, i) => {
+        const [x, y, z] = [0, 1, 2].map((j) => (tri[0][j] + tri[1][j] + tri[2][j]) / 3);
+        if (z > 0) facets.push({ tri, z, d: Math.hypot(x + 0.05, y + 0.1), arm: Math.cos(6 * Math.atan2(y + 0.1, x + 0.05)), id: r * 97 + q * 13 + i });
+      });
     }
   }
-  /** The ball at a point: halo, crystal, glints. s: scale (1 = 40 px radius); hot: 0-1, extra glow. */
-  function drawBall(ctx, x, y, s, t, alpha, hot) {
-    if (alpha <= 0) return;
-    if (!frames) buildBall();
+  const LIGHTS = [[40, 70, 190], [150, 50, 190], [240, 80, 60], [255, 168, 60], [255, 240, 205]];
+  /** One more frame of the light show: a star rippling outward, looping. */
+  function buildFrame() {
+    if (!facets) cutFacets();
+    const f = frames.length, c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = c.height = HALF * 2;
+    g.translate(HALF, HALF);
+    g.beginPath(); g.arc(0, 0, BR, 0, Math.PI * 2); g.clip();
+    g.fillStyle = '#2a1430'; g.fillRect(-BR, -BR, 2 * BR, 2 * BR);
+    g.strokeStyle = 'rgba(255,240,225,.22)'; g.lineWidth = 0.8;
+    for (const { tri, z, d, arm, id } of facets) {
+      const wave = Math.sin(d * 6 - f / STEPS * 2 * Math.PI + 1.1 * arm), u = clamp(((wave * 0.5 + 0.5) * 3.4 + 0.75 * (rnd(id) - 0.4) + 0.2) / 4) * 3.999, i = Math.floor(u);
+      const glint = rnd(id + f * 7.3) > 0.975;   // now and then a facet catches the light
+      g.fillStyle = glint ? '#fff' : `rgb(${LIGHTS[i].map((v, j) => Math.min(255, Math.round((v + (LIGHTS[i + 1][j] - v) * (u - i)) * (0.74 + 0.36 * z)))).join()})`;
+      g.beginPath(); tri.forEach((v, j) => g[j ? 'lineTo' : 'moveTo'](v[0] * BR, v[1] * BR)); g.closePath(); g.fill(); g.stroke();
+    }
+    const over = (x, y, r0, r1, a, b) => { const s = g.createRadialGradient(x, y, r0, x, y, r1); s.addColorStop(0, a); s.addColorStop(1, b); g.fillStyle = s; g.fillRect(-BR, -BR, 2 * BR, 2 * BR); };
+    over(-BR * 0.35, -BR * 0.42, 0, BR * 0.9, 'rgba(255,255,255,.45)', 'rgba(255,255,255,0)');
+    over(0, 0, BR * 0.62, BR, 'rgba(20,6,30,0)', 'rgba(20,6,30,.55)');
+    frames.push(c);
+  }
+  /** The ball: halo, crystal, sparkles. R: its radius; hot: 0-1, extra glow (more in the landing flash). */
+  function drawBall(ctx, x, y, R, t, hot) {
+    if (frames.length < STEPS) buildFrame();   // one a frame, so nothing stalls
     ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(x, y); ctx.scale(s, s);
-    const H = BR * (1.7 + 0.8 * hot), gl = ctx.createRadialGradient(0, 0, BR * 0.8, 0, 0, H);
-    gl.addColorStop(0, `rgba(253,230,138,${0.5 + 0.35 * hot})`); gl.addColorStop(0.4, 'rgba(241,94,34,.18)'); gl.addColorStop(1, 'rgba(241,94,34,0)');
+    ctx.translate(x, y);
+    const H = R * (2.6 + 1.7 * hot), gl = ctx.createRadialGradient(0, 0, R * 0.6, 0, 0, H);
+    gl.addColorStop(0, `rgba(255,196,130,${Math.min(1, 0.55 + 0.3 * hot)})`); gl.addColorStop(0.35, `rgba(241,94,34,${Math.min(0.5, 0.2 + 0.1 * hot)})`); gl.addColorStop(1, 'rgba(241,94,34,0)');
+    ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, H, 0, Math.PI * 2); ctx.fill();
-    ctx.drawImage(frames[Math.floor(t / 130) % TURNS], -HALF, -HALF, HALF * 2, HALF * 2);
+    ctx.globalCompositeOperation = 'source-over';
+    const z = R / BR * HALF;
+    ctx.drawImage(frames[Math.floor(t / LOOP * STEPS) % STEPS % frames.length], -z, -z, 2 * z, 2 * z);
     ctx.fillStyle = '#fff';
     ctx.beginPath();
-    for (let i = 0; i < 9; i++) {   // each glint flares and fades, then moves to another facet
+    for (let i = 0; i < 9; i++) {   // each sparkle flares and fades, then moves
       const life = 900 + i * 130, n = Math.floor(t / life + i * 0.37), f = (t / life + i * 0.37) % 1;
-      const rnd = (z) => { const v = Math.sin(n * 127.1 + i * 311.7 + z * 74.7) * 43758.5453; return v - Math.floor(v); };
-      const a = rnd(1) * Math.PI * 2, d = BR * Math.sqrt(rnd(2)) * 0.95, gx = d * Math.cos(a), gy = d * Math.sin(a);
-      if (Math.abs(gy) < 13) continue;   // not over the logo
-      const R = (5 + 4 * rnd(3)) * Math.sin(f * Math.PI);
-      for (let j = 0; j < 8; j++) { const an = j * Math.PI / 4, rr = j % 2 ? R * 0.16 : R; ctx[j ? 'lineTo' : 'moveTo'](gx + rr * Math.cos(an), gy + rr * Math.sin(an)); }
+      const a = rnd(n + i * 31) * Math.PI * 2, d = R * Math.sqrt(rnd(n * 3 + i * 17)) * 0.95, S = R * (0.14 + 0.18 * rnd(n + i * 7)) * Math.sin(f * Math.PI) * (1 + 0.4 * Math.min(1, hot));
+      for (let j = 0; j < 8; j++) { const an = j * Math.PI / 4, rr = j % 2 ? S * 0.12 : S; ctx[j ? 'lineTo' : 'moveTo'](d * Math.cos(a) + rr * Math.cos(an), d * Math.sin(a) + rr * Math.sin(an)); }
       ctx.closePath();
     }
     ctx.fill();
     ctx.restore();
   }
 
-  const SAYINGS = [
-    'New year, same true north: visibility.',
-    'Resolution #1: fewer war rooms.',
-    'Resolution #2: stop blaming the network. (Unless it is.)',
-    'New year, new hops. Same clear path.',
-    "Auld lang sign-in: we saw that outage coming.",
-    'Ten, nine, eight... still zero packet loss.',
-    'May your latency drop faster than the ball.',
-    'Out with the old routes, in with the new.',
-    'Toasting to dashboards that stay green.',
-    'Every time zone, every hop, one clear view.',
-    'This year: more agents, fewer mysteries.',
-    'Cheers to finding it before the first ticket.',
-  ];
-  const ORDER = SAYINGS.map((_, i) => i);
-  for (let i = ORDER.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ORDER[i], ORDER[j]] = [ORDER[j], ORDER[i]]; }
-  const TALK = { head: 'Happy New Year!', fill: '#fff7ed', line: '#f15e22', headCol: '#c2410c', bodyCol: '#431407' };
-
-  const FADE = 1500;
-  const BIG = { drop: 60e3, stay: 25e3 };    // this device's midnight: the last minute, over the globe
-  const ZONE = { drop: 20e3, stay: 12e3 };   // every other midnight on the way
-  const MINI = { drop: 11e3, stay: 9e3 };    // in between: once every PERIOD, just for show
-  const clamp = (v) => Math.max(0, Math.min(1, v));
-
-  /** The ball on its lit pole, `left` ms before landing (negative once it's down).
-   *  under(left): what to write below it. Returns where the ball is. */
-  function dropBall(ctx, x, k, top, end, t, left, stage, alpha, under) {
-    const S1 = 1.35 * k, done = left <= 0, y = top + (end - top) * clamp(1 - left / stage.drop), foot = end + BR * S1 + 6 * k;
+  // The year in light bulbs, off and lit, over the logo.
+  const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif', SIGN = { w: 480, h: 230, s: 140 };
+  const logo = new Image();
+  logo.src = 'assets/te-logo.png';
+  const signs = {};
+  function sign(year, lit) {
+    const key = year + (lit ? '+' : '-');
+    if (signs[key]) return signs[key];
+    const c = signs[key] = document.createElement('canvas'), g = c.getContext('2d'), z = SIGN.s;
+    c.width = SIGN.w; c.height = SIGN.h;
+    g.font = `900 ${z}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
+    const at = [String(year), SIGN.w / 2, SIGN.h - 70];
+    if (lit) { g.shadowColor = '#f15e22'; g.shadowBlur = 40; }
+    g.strokeStyle = lit ? '#f15e22' : 'rgba(100,116,139,.75)'; g.lineWidth = z * 0.12; g.strokeText(...at);
+    g.shadowBlur = 0; g.fillStyle = lit ? '#fff7e0' : '#1e293b'; g.fillText(...at);
+    g.setLineDash([z * 0.02, z * 0.085]); g.lineCap = 'round'; g.lineWidth = z * 0.045; g.strokeStyle = lit ? '#fbbf24' : 'rgba(148,163,184,.55)'; g.strokeText(...at);
+    return c;
+  }
+  function drawSign(ctx, x, y, s, year, lit, alpha) {
+    const z = s / SIGN.s, put = (on, a) => { if (a > 0) { ctx.globalAlpha = alpha * a; ctx.drawImage(sign(year, on), x - SIGN.w / 2 * z, y - 30 * z, SIGN.w * z, SIGN.h * z); } };
     ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.strokeStyle = 'rgba(148,163,184,.75)'; ctx.lineWidth = 3 * k; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x, top - BR * S1); ctx.lineTo(x, foot); ctx.stroke();
-    for (let c = 0; c < 2; c++) {   // chasing lights down the pole
-      ctx.fillStyle = c ? '#fde047' : '#fb923c';
-      ctx.globalAlpha = alpha * (Math.floor(t / 260) % 2 === c ? 1 : 0.35);
-      ctx.beginPath();
-      for (let i = c, yy; (yy = top - BR * S1 + i * 13 * k) <= foot; i += 2) { ctx.moveTo(x + 2.2 * k, yy); ctx.arc(x, yy, 2.2 * k, 0, Math.PI * 2); }
-      ctx.fill();
+    put(false, 1 - lit); put(true, lit);
+    if (logo.complete && logo.naturalWidth) {
+      ctx.globalAlpha = alpha;
+      const lw = s * 2.4, lh = lw * logo.naturalHeight / logo.naturalWidth;
+      ctx.drawImage(logo, x - lw / 2, y + (SIGN.h - 30 - 50) * z, lw, lh);
     }
     ctx.restore();
-    drawBall(ctx, x, y, S1 * (done ? 1 + 0.12 * Math.exp(left / 700) : 1), t, alpha, done ? 1 : clamp(1 - left / 10e3) * 0.7);
-    const text = under(left);
-    if (text) {
-      const into = done ? Math.min(1, -left / 300) : 1 - (left / 1000 - (Math.ceil(left / 1000) - 1));   // a number pops in, then fades for the next
-      const size = (done ? 74 : 66) * k * (done ? 0.7 + 0.3 * into : 1.25 - 0.25 * Math.min(1, into * 4)), ty = foot + 44 * k;
-      ctx.save();
-      ctx.globalAlpha = alpha * (done ? 1 : Math.min(1, (1 - into) * 4));
-      ctx.font = `800 ${Math.round(size)}px system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-      ctx.strokeStyle = 'rgba(11,20,36,.8)'; ctx.lineWidth = 9 * k; ctx.strokeText(text, x, ty);
-      ctx.strokeStyle = '#f15e22'; ctx.lineWidth = 4 * k; ctx.strokeText(text, x, ty);
-      ctx.fillStyle = '#fff7ed'; ctx.fillText(text, x, ty);
-      ctx.restore();
-    }
-    return y - (BR + 13) * S1;   // where a speech bubble points
   }
 
-  function ball(ctx, cam, t, w, h, P, ms) {
-    const base = Math.max(0.7, Math.min(1.8, Math.min(w, h) / 800));   // sized to the screen, not the globe's zoom
-    const bn = bannerBox(), roof = bn ? bn.bottom : 60, R = BR * 1.35;
-    const within = (left, stage) => left <= stage.drop && left >= -stage.stay;
-    const fade = (left, stage) => clamp(Math.min(stage.drop - left, left + stage.stay) / FADE);
-    const count = (left) => (left <= 0 ? String(P.year) : left <= 10e3 ? String(Math.ceil(left / 1000)) : '');
-
-    // This device's own midnight: the big one.
-    const mine = P.local - ms;
-    if (within(mine, BIG)) {
-      const top = roof + R * base + 14;   // (its numbers stay clear of the outage card)
-      hush(false);
-      dropBall(ctx, cam.C[0], base, top, Math.max(top + 40, h * 0.73 - 145 * base), t, mine, BIG, fade(mine, BIG), count);
-      return;
+  /** Rings of light running from the pole down the Earth after a landing. */
+  function rings(ctx, proj3, base, age, stay) {
+    const RUN = 5200;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'round';
+    for (let i = 0; i < 12; i++) {
+      const start = i < 3 ? i * 480 : (i - 2) * 2600, u = (age - start) / RUN;
+      if (start > stay - RUN || u <= 0 || u >= 1) continue;
+      const la = 84 - 150 * (1 - Math.pow(1 - u, 1.6)), a = (1 - u) * (i ? 0.6 : 1);
+      ctx.beginPath();
+      let pen = false;
+      for (let lo = 0; lo <= 360; lo += 5) {
+        const p = proj3(vec(lo, la, 1.004));
+        if (!p) { pen = false; continue; }
+        ctx[pen ? 'lineTo' : 'moveTo'](p[0], p[1]); pen = true;
+      }
+      ctx.strokeStyle = `rgba(241,120,40,${(0.35 * a).toFixed(3)})`; ctx.lineWidth = 11 * base; ctx.stroke();
+      ctx.strokeStyle = `rgba(255,222,150,${(0.95 * a).toFixed(3)})`; ctx.lineWidth = 2.6 * base; ctx.stroke();
     }
+    ctx.restore();
+  }
 
-    // The smaller ones stand to the right of the outage card.
-    const sk = base * 0.72, x = Math.min(w - 90 * sk, cam.C[0] + 0.21 * w), top = roof + R * sk + 14, end = Math.max(top + 40, h * 0.6);
-    const talk = (y, left, stage, head, line) => {   // once it's down, for as long as it stays
-      const age = -left, a = Math.min(1, (stage.stay - age) / 400);
-      if (age > 0 && a > 0) bubble(ctx, x, y, base * (0.6 + 0.4 * Math.min(1, age / 220)), a, line, w, Object.assign({}, TALK, { head }));
-      else hush(false);
-    };
-    const lap = Math.floor(t / PERIOD), say = SAYINGS[ORDER[lap % ORDER.length]];
+  /** Confetti thrown from the ball as it lands. */
+  function burst(ctx, x, y, base, age, big) {
+    const s = age / 1000, LAST = big ? 6 : 4.5;
+    if (s <= 0 || s >= LAST) return;
+    const N = big ? 220 : 110, out = 1 - Math.exp(-s * 1.7);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (LAST - s) / 1.5); ctx.lineWidth = 3 * base;
+    COLS.forEach((col, c) => {   // one path per colour
+      ctx.strokeStyle = col; ctx.beginPath();
+      for (let i = c; i < N; i += COLS.length) {
+        const a = rnd(i) * Math.PI * 2, v = (big ? 420 : 270) * base * (0.25 + 0.75 * rnd(i + 500));
+        const px = x + Math.cos(a) * v * out + 10 * Math.sin(s * 3 + i), py = y + Math.sin(a) * v * 0.7 * out - 60 * base * out + 26 * base * s * s;
+        const an = s * (2 + 4 * rnd(i + 90)) + i, L = 3.4 * base * (0.3 + 0.7 * Math.abs(Math.sin(s * 5 + i)));
+        ctx.moveTo(px - L * Math.cos(an), py - L * Math.sin(an)); ctx.lineTo(px + L * Math.cos(an), py + L * Math.sin(an));
+      }
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
 
-    // A midnight somewhere else in the world.
-    const zone = P.stops.find((s) => within(s.at - ms, ZONE));
-    if (zone) {
-      const left = zone.at - ms;
-      talk(dropBall(ctx, x, sk, top, end, t, left, ZONE, fade(left, ZONE), count), left, ZONE, `Happy New Year, ${zone.names[0]}!`, say);
-      return;
+  /** The midnight being counted down or celebrated now, if any; `early`: ms sooner. This device's own comes first. */
+  function event(P, ms, early = 0) {
+    const on = (at, s) => at - ms <= s.drop + early && at - ms >= -s.stay;
+    if (on(P.local, BIG)) return { at: P.local, stage: BIG, stop: P.stops.find((s) => s.at === P.local) };
+    const stop = P.stops.find((s) => on(s.at, ZONE));
+    return stop ? { at: stop.at, stage: ZONE, stop } : null;
+  }
+
+  function poleBall(ctx, cam, proj3, t, w, h, P, ms) {
+    const base = Math.max(0.7, Math.min(1.8, Math.min(w, h) / 800));   // text and size limits follow the screen
+    const ev = event(P, ms), left = ev ? ev.at - ms : 0, big = !!ev && ev.stage === BIG;
+    const act = ev ? smooth(clamp(Math.min(ev.stage.drop - left, left + ev.stage.stay) / FADE)) : 0;   // 0 at rest, 1 in a drop
+    const done = !!ev && left <= 0, age = done ? -left : 0;
+    // One Earth radius on screen, at the pole.
+    const u = cam.Rw * cam.D / Math.max(1, cam.C[2] - cam.Rw * 1.2 * cam.c[2] + cam.D);
+    const mix = (a, b) => a + (b - a) * act;
+    const topR = mix(REST + 0.08, TOP), ballR = mix(REST, ev ? HIGH + (LOW - HIGH) * clamp(1 - left / ev.stage.drop) : REST);
+    const foot = proj3([0, 0, 1.002]), top = proj3([0, 0, topR]), at = proj3([0, 0, ballR]);
+    if (done) rings(ctx, proj3, base, age, ev.stage.stay);
+    if (!top) return;
+    const R = mix(Math.min(0.085 * u, 26 * base), Math.min(0.2 * u, 66 * base));
+
+    if (foot) {   // the light it throws on the ice
+      const r = u * mix(0.3, 0.75), hot = 0.25 + 0.3 * (done ? act : 0), g = ctx.createRadialGradient(foot[0], foot[1], 0, foot[0], foot[1], r);
+      g.addColorStop(0, `rgba(255,170,90,${hot})`); g.addColorStop(1, 'rgba(241,94,34,0)');
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(foot[0], foot[1], r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     }
-
-    // Otherwise a drop just for show, once every PERIOD - unless a real one is about to start.
-    const left = MINI.drop - (t % PERIOD), busy = P.stops.some((s) => within(s.at - ms, { drop: ZONE.drop + MINI.drop + MINI.stay, stay: 0 })) || within(mine, { drop: BIG.drop + MINI.drop + MINI.stay, stay: 0 });
-    if (busy || !within(left, MINI)) { hush(false); return; }
-    const days = Math.floor(mine / DAY);
-    const head = mine <= 0 ? 'Happy New Year!' : mine >= DAY ? `${days} day${days === 1 ? '' : 's'} to ${P.year}` : `${short(mine)} to ${P.year}`;
-    talk(dropBall(ctx, x, sk, top, end, t, left, MINI, fade(left, MINI), () => ''), left, MINI, head, say);
+    // The pole, from the ice (or from the horizon, when the pole itself is over it).
+    let low = foot;
+    for (let r = 1.02; !low && r < topR; r += 0.02) low = proj3([0, 0, r]);
+    if (low) {
+      const pw = Math.max(1.6, Math.min(6, u * 0.016)) * (0.6 + 0.4 * act);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#64748b'; ctx.lineWidth = pw; ctx.beginPath(); ctx.moveTo(low[0], low[1]); ctx.lineTo(top[0], top[1]); ctx.stroke();
+      ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = pw * 0.4; ctx.stroke();
+      ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(top[0], top[1], pw * 0.8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    const flash = done ? 1.6 * Math.exp(-age / 450) : 0;
+    const room = foot ? act * smooth(clamp((foot[1] / h - 0.1) / 0.12)) : 0;   // no sign when it'd be cut off at the top
+    if (room > 0) {
+      const s = Math.min(0.37 * u, 120 * base) * (0.7 + 0.3 * act), flick = age < 500 ? (Math.floor(age / 70) % 2 ? 1 : 0.35) : 1;
+      drawSign(ctx, foot[0], foot[1] + s * 0.12, s, P.year, done ? flick : 0, room);
+    }
+    if (at) {
+      drawBall(ctx, at[0], at[1], R * (1 + 0.1 * flash), t, done ? act + flash : 0.25 * (1 + Math.sin(t / 900)) * (1 - act) + act * clamp(1 - left / 10e3) * 0.7);
+      if (done) burst(ctx, at[0], at[1], base, age, big);
+      if (ev && !done && left <= 10e3) {   // 10 to 1, beside the ball: each number pops in, then fades for the next
+        const n = Math.ceil(left / 1000), into = n - left / 1000, size = Math.min(0.6 * u, 130 * base) * (1.25 - 0.25 * Math.min(1, into * 4));
+        ctx.save();
+        ctx.globalAlpha = act * Math.min(1, (1 - into) * 4);
+        ctx.font = `800 ${Math.round(size)}px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        const x = at[0] + R * 1.8;
+        ctx.strokeStyle = 'rgba(241,94,34,.35)'; ctx.lineWidth = size * 0.16; ctx.strokeText(n, x, at[1]);
+        ctx.strokeStyle = '#f15e22'; ctx.lineWidth = size * 0.06; ctx.strokeText(n, x, at[1]);
+        ctx.fillStyle = '#fff7ed'; ctx.fillText(n, x, at[1]);
+        ctx.restore();
+      }
+    }
   }
 
   let warned = false;
@@ -401,6 +456,14 @@
     banner: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.2 7.3 7.3 2.2-7.3 2.2L12 20.5l-2.2-7.3L2.5 11l7.3-2.2z"/></svg>'
       + '<p><b class="ny-head"></b> <span class="ny-clock"></span><br><span class="ny-line"></span></p>',
     tick,
+    /** Around a midnight: the view js/app.js should pull back to (see stepShot there). */
+    shot(ms) {
+      const P = schedule(ms), ev = event(P, ms, LEAD);
+      if (!ev) return null;
+      const c = ev.stop && P.cities.find((x) => x.name === ev.stop.names[0]);
+      const bn = bannerBox();
+      return { key: ev.at, lon: c ? c.lon : -new Date(ms).getTimezoneOffset() / 4, lat: 26, top: TOP, y: (bn ? bn.bottom : 60) + 12 };
+    },
     draw(ctx, cam, proj3, k, w, h) {
       const t = NY.at != null ? NY.at : performance.now(), ms = window.Holiday.now(), P = schedule(ms);
       ctx.save();
@@ -408,9 +471,8 @@
         confetti(ctx, w, h, t, k);
         lights(ctx, proj3, k, P, ms);
         midnightLine(ctx, cam, proj3, k, P, ms, t);
-        star(ctx, proj3, k * 1.15, t, String(P.year));
         fireworks(ctx, proj3, k, w, h, P, ms, t);
-        ball(ctx, cam, t, w, h, P, ms);
+        poleBall(ctx, cam, proj3, t, w, h, P, ms);
       } catch (e) {
         if (!warned) { warned = true; console.warn('[holiday]', e); }
       }

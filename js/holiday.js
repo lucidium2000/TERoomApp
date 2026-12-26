@@ -72,10 +72,15 @@
 
   window.Holiday = {
     now,
-    /** A theme: { info, banner (html), draw(ctx, cam, proj3, k, w, h), tick?(bannerEl, ms) }. */
+    /** A theme: { info, banner (html), draw(ctx, cam, proj3, k, w, h), tick?(bannerEl, ms), shot?(ms) }. */
     register(n, th) { themes[n] = th; show(); },
     get on() { return shown !== null; },
     get theme() { return name; },
+    /** Where the theme wants the camera now ({ key, lon, lat, top, y }), or null. */
+    shot() {
+      const th = shown && themes[shown];
+      return th && th.shot ? th.shot(now()) : null;
+    },
     /** Called by app.js after the other overlay layers (WebGL globe only). */
     draw(ctx, cam, proj3, k, w, h) {
       if (shown && cam) themes[shown].draw(ctx, cam, proj3, k, w, h);
