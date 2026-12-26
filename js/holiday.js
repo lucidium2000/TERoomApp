@@ -43,6 +43,8 @@
     if (shown !== (active ? name : null)) {
       shown = active ? name : null;
       banner.classList.remove('hush');
+      banner.classList.toggle('newyear', shown === 'newyear');
+      banner.style.opacity = '';
       banner.innerHTML = active ? th.banner || '' : '';
     }
     banner.hidden = !active || !th.banner;

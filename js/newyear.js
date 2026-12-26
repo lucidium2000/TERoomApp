@@ -2,7 +2,7 @@
 /* New Year around the world (the Holiday switch, Dec 26 - Jan 1; js/holiday.js).
  *
  * Before New Year's Eve: a ball like the one in Times Square fades in over New
- * York now and then, with light confetti and the days and hours left. For each
+ * York now and then, with light confetti, the days and hours left, and a banner at the top. For each
  * midnight on the way, and biggest of all for this device's own, the view turns
  * to the city celebrating and the ball drops there: 10 to 1, the year lights up,
  * rings run over the globe. From the first midnight (Kiribati, 10:00 UTC on Dec
@@ -11,7 +11,8 @@
  * daylight saving is right. */
 (function () {
   'use strict';
-  if (!window.Holiday) return;
+  if (!window.Holiday || !window.Santa) return;
+  const { bannerBox } = window.Santa.kit;
   const MIN = 60e3, HOUR = 60 * MIN;
 
   // [name, lon, lat, time zone]. The first of each midnight is the one named first.
@@ -82,6 +83,44 @@
     });
     plan = { year, utc, local: new Date(year, 0, 1).getTime(), cities, stops };
     return plan;
+  }
+
+  // ── Banner ─────────────────────────────────────────────
+  const two = (n) => String(n).padStart(2, '0');
+  function countdown(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000)), d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
+    return `${d ? d + 'd ' : ''}${d || h ? two(h) + 'h ' : ''}${two(m)}m ${two(s % 60)}s`;
+  }
+  const short = (ms) => { if (ms < MIN) return `${Math.ceil(ms / 1000)} s`; const m = Math.ceil(ms / MIN); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ' ' + (m % 60) + 'm' : ''}` : `${m} min`; };
+  // On the banner until the first midnight, a new one every 20 seconds.
+  const SAYINGS = [
+    'ThousandEyes keeps watch until midnight.',
+    'New year, same true north: visibility.',
+    'Resolution #1: fewer war rooms.',
+    'Resolution #2: stop blaming the network. (Unless it is.)',
+    'New year, new hops. Same clear path.',
+    "Auld lang sign-in: we saw that outage coming.",
+    'Ten, nine, eight... still zero packet loss.',
+    'May your latency drop faster than the ball.',
+    'Out with the old routes, in with the new.',
+    'Toasting to dashboards that stay green.',
+    'Every time zone, every hop, one clear view.',
+    'This year: more agents, fewer mysteries.',
+    'Cheers to finding it before the first ticket.',
+  ];
+  const names = (s) => s.names.slice(0, 2).join(' & ');
+  function tick(el, ms) {
+    const P = schedule(ms), left = P.local - ms;
+    const past = P.stops.filter((s) => s.at <= ms), next = P.stops[past.length];
+    const head = left > 0 ? `Next stop: ${P.year}` : `Happy New Year ${P.year}!`;
+    const clock = left > 0 ? countdown(left) : '';
+    let line;
+    if (!past.length) line = SAYINGS[Math.floor(ms / 20e3) % SAYINGS.length];
+    else if (next) line = `${names(past[past.length - 1])} ${ms - past[past.length - 1].at < 10 * MIN ? 'just reached' : 'already in'} ${P.year}. Next: ${next.names[0]} in ${short(next.at - ms)}`;
+    else line = `The whole world is in ${P.year}. Here's to a year of clear visibility.`;
+    const put = (sel, t) => { const n = el.querySelector(sel); if (n && n.textContent !== t) n.textContent = t; };
+    el.style.opacity = ballUp.toFixed(2);   // it comes and goes with the ball
+    put('.ny-head', head); put('.ny-clock', clock); put('.ny-line', line);
   }
 
   // ── Confetti ───────────────────────────────────────────
@@ -431,11 +470,13 @@
     if (frames.length < STEPS) buildFrame();   // one a frame, so nothing stalls
     ballUp = 0;
     const base = SIZE * Math.max(0.7, Math.min(1.8, Math.min(w, h) / 800));   // sized to the screen, whatever the zoom
+    const bn = bannerBox();
     /** Where the stand's foot is, and the space above it; null when the city's out of view. */
     const spot = (c) => {
       const p = c && proj3(vec(c.lon, c.lat, 1.002));
       if (!p || p[0] < 70 * base || p[0] > 2 * cam.C[0] - 70 * base || p[1] > h * 0.76) return null;
-      return { x: p[0], y: p[1], room: p[1] - 12 };
+      const under = bn && p[0] > bn.left - 80 * base && p[0] < bn.right + 80 * base;
+      return { x: p[0], y: p[1], room: p[1] - (under ? bn.bottom + 8 : 12) };
     };
     const ev = event(P, ms);
     if (ev) { show = null; midnight(ctx, proj3, t, base, P, ev, ev.at - ms, spot); return; }
@@ -459,7 +500,7 @@
     ctx.save();
     ctx.globalAlpha = alpha;
     halo(ctx, at.x, y, R, 0.1 + 0.25 * landed);
-    mast(ctx, at.x, low - travel - R - 7 * base, signTop + 2, R, t);
+    mast(ctx, at.x, low - travel - R - 7 * base, signTop + 2, R);
     steel(ctx, at.x, at.y - 12 * base, at.y, 4 * base);   // down to the city
     drawBall(ctx, at.x, y, R, t, 0.1 + 0.25 * landed);
     // Under it the year in lights, and under that the time left.
@@ -486,16 +527,13 @@
     ctx.fillStyle = '#525c69'; ctx.fillRect(x + pw * 0.24, top, pw * 0.26, foot - top);
   }
 
-  /** The whole pole, finished off at the top: a cap, a slimmer mast and a beacon. */
-  function mast(ctx, x, top, foot, R, t) {
+  /** The whole pole, finished off at the top: a cap and a slimmer mast. */
+  function mast(ctx, x, top, foot, R) {
     const pw = POLE * R, tip = top - 0.72 * R;
     steel(ctx, x, tip, top, pw * 0.3);
     steel(ctx, x, top - 0.2 * R, top, pw * 0.62);
     steel(ctx, x, top, foot, pw);
     ctx.fillStyle = '#c9d1da'; ctx.fillRect(x - pw * 0.68, top - 0.05 * R, pw * 1.36, 0.12 * R);
-    const on = 0.5 + 0.5 * Math.sin(t / 450), r = 0.13 * R;
-    ctx.fillStyle = `rgba(255,90,80,${(0.15 + 0.3 * on).toFixed(2)})`; ctx.beginPath(); ctx.arc(x, tip, r * 2.3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = on > 0.5 ? '#ffd9d2' : '#ff7a6b'; ctx.beginPath(); ctx.arc(x, tip, r, 0, Math.PI * 2); ctx.fill();
   }
 
   /** The real thing: 10 to 1, the year lighting up, confetti, rings over the globe. */
@@ -516,7 +554,7 @@
     ctx.globalAlpha = act;
     const hot = done ? act + flash : 0.15 + clamp(1 - left / 10e3) * 0.7;
     halo(ctx, at.x, y, R * (1 + 0.1 * flash), hot);
-    mast(ctx, at.x, low - travel - R - 7 * k, signTop + 2, R, t);
+    mast(ctx, at.x, low - travel - R - 7 * k, signTop + 2, R);
     steel(ctx, at.x, at.y - 13 * k, at.y, 6 * k);   // down to the city
     drawBall(ctx, at.x, y, R * (1 + 0.1 * flash), t, hot);
     drawSign(ctx, at.x, signTop, W, P.year, done ? flick : 0, act, t);
@@ -536,10 +574,13 @@
     ctx.restore();
   }
 
-  let warned = false;
+  let warned = false, bannerEl = null;
   const NY = window.NewYear = { schedule, at: null };   // .at: freeze the animation, for screenshots
   window.Holiday.register('newyear', {
     info: 'New Year countdown and fireworks around the world',
+    banner: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.2 7.3 7.3 2.2-7.3 2.2L12 20.5l-2.2-7.3L2.5 11l7.3-2.2z"/></svg>'
+      + '<p><b class="ny-head"></b> <span class="ny-clock"></span><br><span class="ny-line"></span></p>',
+    tick,
     /** Around a midnight: the city js/app.js should turn to, a little below the middle (see stepShot there). */
     shot(ms) {
       const P = schedule(ms), ev = event(P, ms, LEAD), c = ev && placeOf(P, ev);
@@ -554,6 +595,9 @@
         midnightLine(ctx, cam, proj3, k, P, ms, t);
         fireworks(ctx, proj3, k, w, h, P, ms, t);
         cityBall(ctx, cam, proj3, t, w, h, P, ms);
+        const up = ballUp.toFixed(2);
+        if (!bannerEl) bannerEl = document.querySelector('.holiday-banner');
+        if (bannerEl.style.opacity !== String(+up)) bannerEl.style.opacity = up;
       } catch (e) {
         if (!warned) { warned = true; console.warn('[holiday]', e); }
       }
