@@ -43,10 +43,9 @@
     if (shown !== (active ? name : null)) {
       shown = active ? name : null;
       banner.classList.remove('hush');
-      banner.classList.toggle('newyear', shown === 'newyear');
-      banner.innerHTML = active ? th.banner : '';
+      banner.innerHTML = active ? th.banner || '' : '';
     }
-    banner.hidden = !active;
+    banner.hidden = !active || !th.banner;
     if (active && th.tick) th.tick(banner, now());
     if (!btn) return;
     if (th) {
@@ -72,7 +71,7 @@
 
   window.Holiday = {
     now,
-    /** A theme: { info, banner (html), draw(ctx, cam, proj3, k, w, h), tick?(bannerEl, ms), shot?(ms) }. */
+    /** A theme: { info, banner? (html), draw(ctx, cam, proj3, k, w, h), tick?(bannerEl, ms), shot?(ms) }. */
     register(n, th) { themes[n] = th; show(); },
     get on() { return shown !== null; },
     get theme() { return name; },
