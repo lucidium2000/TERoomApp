@@ -1,40 +1,13 @@
 // Part of TERoomApp - created by Christopher Hunt (github.com/lucidium2000).
-/* Holiday mode (the Holiday button, or ?santa=1): Santa's sleigh and team
- * circle the globe, a North Star marks true north above the pole, light snow
- * falls, and a tagline sits at the top. Off by default; easy to remove (this
- * file, the button in index.html, one call in app.js's drawGlobe). */
+/* The Santa theme of the Holiday switch (Dec 1 - 25, chosen by js/holiday.js;
+ * ?santa=1 any time): Santa's sleigh and team circle the globe, a North Star
+ * marks true north above the pole, light snow falls, and a tagline sits at the
+ * top. The star, speech bubble and banner helpers are shared (Santa.kit) with
+ * the New Year theme (js/newyear.js). */
 (function () {
   'use strict';
-  const qs = new URLSearchParams(location.search);
-  const btn = document.getElementById('holidayBtn');
-  let on = false;
-  try { on = localStorage.getItem('te-holiday') === '1'; } catch (_) { /* private mode */ }
-  if (qs.has('santa')) on = qs.get('santa') !== '0';
-
-  // ── Tagline ───────────────────────────────────────────────────────────
-  const banner = document.createElement('div');
-  banner.className = 'holiday-banner';
-  banner.hidden = true;
-  banner.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.2 7.3 7.3 2.2-7.3 2.2L12 20.5l-2.2-7.3L2.5 11l7.3-2.2z"/></svg>'
+  const BANNER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.2 7.3 7.3 2.2-7.3 2.2L12 20.5l-2.2-7.3L2.5 11l7.3-2.2z"/></svg>'
     + '<p>Santa keeps watch while you sleep this December&hellip;<br><b>but ThousandEyes is your true north for visibility.</b></p>';
-  document.body.appendChild(banner);
-
-  function show() {
-    banner.hidden = !on;
-    if (!btn) return;
-    btn.setAttribute('aria-pressed', String(on));
-    btn.querySelector('span').textContent = on ? 'Holiday: on' : 'Holiday: off';
-  }
-  if (btn) {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      on = !on;
-      try { localStorage.setItem('te-holiday', on ? '1' : '0'); } catch (_) { /* */ }
-      try { if (window.Sfx) window.Sfx.play('tap'); } catch (_) { /* */ }
-      show();
-    });
-  }
-  show();
 
   // ── The sleigh and team, pre-drawn: 6 gallop frames ───────────────────
   const SW = 250, SH = 92, OX = 52, OY = 58, SC = 3;   // sprite size, sleigh centre, pixel scale
@@ -188,7 +161,7 @@
     ctx.fill();
   }
 
-  function northStar(ctx, proj3, k, t) {
+  function northStar(ctx, proj3, k, t, label = 'TRUE NORTH') {
     const p = proj3([0, 0, 1.1]);
     if (!p) return;
     const pole = proj3([0, 0, 1.0]);
@@ -213,7 +186,7 @@
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     if ('letterSpacing' in ctx) ctx.letterSpacing = `${(1.6 * k).toFixed(1)}px`;
     ctx.fillStyle = 'rgba(253,230,138,.9)';
-    ctx.fillText('TRUE NORTH', p[0] + R * 0.9, p[1] + R * 0.55);
+    ctx.fillText(label, p[0] + R * 0.9, p[1] + R * 0.55);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   }
 
@@ -336,12 +309,13 @@
     hushed = v; bannerEl.classList.toggle('hush', v);
   }
 
-  function hoHoHo(ctx, x, y, k, alpha, line, W) {
+  const HO = { head: 'Ho ho ho!', fill: '#fffbeb', line: '#dc2626', headCol: '#b91c1c', bodyCol: '#7f1d1d' };
+  function hoHoHo(ctx, x, y, k, alpha, line, W, st = HO) {
     if (alpha <= 0) return;
     const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-    const head = 'Ho ho ho!', bold = `800 ${Math.round(13 * k)}px ${FONT}`, body = `600 ${Math.round(11.5 * k)}px ${FONT}`;
+    const head = st.head, bold = `800 ${Math.round(13 * k)}px ${FONT}`, body = `600 ${Math.round(11.5 * k)}px ${FONT}`;
     // Wrap the saying to about 190px lines.
     ctx.font = body;
     const lines = [], maxW = 190 * k;
@@ -363,24 +337,24 @@
     let bx = x - w / 2;
     if (W) bx = Math.max(6, Math.min(W - w - 6, bx));
     const px = Math.max(bx + 12 * k, Math.min(bx + w - 12 * k, x));
-    ctx.fillStyle = '#fffbeb'; ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 1.5 * k;
+    ctx.fillStyle = st.fill; ctx.strokeStyle = st.line; ctx.lineWidth = 1.5 * k;
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(bx, bt, w, h, 10 * k); else ctx.rect(bx, bt, w, h);
     ctx.moveTo(px - 4 * k, bt + h); ctx.lineTo(px + 1 * k, bt + h + 7 * k); ctx.lineTo(px + 5 * k, bt + h);
     ctx.fill(); ctx.stroke();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const cx = bx + w / 2;
-    ctx.fillStyle = '#b91c1c'; ctx.font = bold; ctx.fillText(head, cx, bt + 13 * k);
-    ctx.fillStyle = '#7f1d1d'; ctx.font = body;
+    ctx.fillStyle = st.headCol; ctx.font = bold; ctx.fillText(head, cx, bt + 13 * k);
+    ctx.fillStyle = st.bodyCol; ctx.font = body;
     lines.forEach((l, n) => ctx.fillText(l, cx, bt + 13 * k + (n + 1) * lh));
     ctx.restore();
   }
 
   window.Santa = {
-    get on() { return on; },
-    /** Called by app.js after the other overlay layers (WebGL globe only). */
+    kit: { star: northStar, bubble: hoHoHo, bannerBox, hush },
+    /** Called by js/holiday.js while this theme is on. */
     draw(ctx, cam, proj3, k, w, h) {
-      if (!on || !cam) return;
+      if (!cam) return;
       const t = this.at != null ? this.at : performance.now();   // .at: freeze for screenshots
       try {
         ctx.save();
@@ -393,4 +367,7 @@
       }
     },
   };
+  if (window.Holiday) {
+    window.Holiday.register('santa', { info: 'Santa, the North Star and snow', banner: BANNER, draw: (...a) => window.Santa.draw(...a) });
+  }
 })();

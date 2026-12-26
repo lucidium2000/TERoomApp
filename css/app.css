@@ -1264,7 +1264,7 @@ body.power-on .map-key { display: flex; }
 .wxbar .places-btn { margin-top: .3em; }
 .wxbar .places-btn[aria-pressed="true"] { color: #e2e8f0; background: rgba(148, 163, 184, .18); border-color: rgba(203, 213, 225, .5); }
 
-/* Holiday mode (Holiday button / ?santa=1) */
+/* Holiday mode (the Holiday switch, js/holiday.js) */
 .wxbar .holiday-btn[aria-pressed="true"] { color: #fde68a; background: rgba(220, 38, 38, .2); border-color: rgba(250, 204, 21, .55); }
 .holiday-banner {
   position: fixed; left: 50%; top: var(--gutter, 16px); transform: translateX(-50%); z-index: 25; pointer-events: none;
@@ -1279,6 +1279,9 @@ body.power-on .map-key { display: flex; }
 .holiday-banner svg { flex: none; width: 1.6em; height: 1.6em; fill: #fde68a; filter: drop-shadow(0 0 6px rgba(253, 230, 138, .8)); }
 .holiday-banner p { margin: 0; font-size: 13px; line-height: 1.4; color: #e2e8f0; }
 .holiday-banner b { color: #fde68a; font-weight: 700; }
+.holiday-banner.newyear { max-width: min(27em, calc(100vw - 32px)); background: linear-gradient(135deg, rgba(241, 94, 34, .38), rgba(15, 23, 42, .78) 45%, rgba(30, 58, 138, .5)); }
+.holiday-banner.newyear .ny-head { font-size: 1.15em; }
+.holiday-banner.newyear .ny-clock { margin-left: .4em; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
 
 /* Flights button: live aircraft (OpenSky Network) */
 .wxbar .flights-btn[aria-pressed="true"] { color: #e0f2fe; background: rgba(56, 189, 248, .16); border-color: rgba(125, 211, 252, .5); }

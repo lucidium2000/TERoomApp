@@ -31,7 +31,7 @@
     'Subsea cables': ['Globe', 'Undersea internet cables'],
     'Place names': ['Globe', 'Country, state and province names'],
     Flights: ['Globe', 'Major airlines in flight worldwide'],
-    Holiday: ['Fun', 'Santa, the North Star and snow'],
+    Holiday: ['Fun', 'Seasonal fun on the globe'],   // js/holiday.js gives the season's own (data-info)
   };
   const ORDER = ['Weather', 'Globe', 'Fun'];
 
@@ -58,7 +58,7 @@
         const label = (b.querySelector('span') ? b.querySelector('span').textContent : b.textContent).trim();
         const name = label.split(':')[0].trim();
         const on = b.getAttribute('aria-pressed') === 'true';
-        return { b, name, on, icon: b.querySelector('svg') ? b.querySelector('svg').outerHTML : '', info: INFO[name] || ['Globe', b.title || ''] };
+        return { b, name, on, icon: b.querySelector('svg') ? b.querySelector('svg').outerHTML : '', info: [(INFO[name] || ['Globe'])[0], b.dataset.info || (INFO[name] || [])[1] || b.title || ''] };
       })
       .filter((x) => x.name);
   }
@@ -116,7 +116,7 @@
   // (only the buttons' pressed state and buttons being added - never the badge).
   let pending = 0;
   new MutationObserver(() => { if (!pending) pending = requestAnimationFrame(() => { pending = 0; render(); }); })
-    .observe(bar, { subtree: true, attributes: true, attributeFilter: ['aria-pressed'] });
+    .observe(bar, { subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'data-gone'] });
   new MutationObserver(() => render()).observe(bar, { childList: true });
   addEventListener('resize', () => { if (!panel.hidden) place(); });
   // Once every script has added its button, show the starting count.
