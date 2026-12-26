@@ -248,6 +248,7 @@
   // over the globe. The ball (a rippling light show over triangles of crystal)
   // and the sign are pre-drawn: too many shapes to draw every frame.
   const HOME = 'New York';
+  const WIDE = 4.65, POLE = 0.42;   // the sign's and the pole's widths, in ball radii (from photos of the real one)
   const PERIOD = 32000, SHOW = PERIOD * 0.55;   // as Santa's (js/santa.js)
   const BIG = { drop: 60e3, stay: 25e3 };    // this device's own midnight
   const ZONE = { drop: 20e3, stay: 12e3 };   // every other one on the way
@@ -268,11 +269,12 @@
       const A = pt(a, q * dw + o0), B = pt(a, (q + 1) * dw + o0), C = pt(a + dl, (q + s) * dw + o1), D = pt(a + dl, (q + s + 1) * dw + o1);
       [[A, B, C], [B, C, D]].forEach((tri, i) => {
         const [x, y, z] = [0, 1, 2].map((j) => (tri[0][j] + tri[1][j] + tri[2][j]) / 3);
-        if (z > 0) facets.push({ tri, z, d: Math.hypot(x + 0.05, y + 0.1), arm: Math.cos(6 * Math.atan2(y + 0.1, x + 0.05)), id: r * 97 + q * 13 + i });
+        if (z > 0) facets.push({ tri, y, z, d: Math.hypot(x + 0.05, y + 0.1), arm: Math.cos(6 * Math.atan2(y + 0.1, x + 0.05)), id: r * 97 + q * 13 + i });
       });
     }
   }
-  const LIGHTS = [[40, 70, 190], [150, 50, 190], [240, 80, 60], [255, 168, 60], [255, 240, 205]];
+  // Pink over blue, pearl at the rim, points of light all over.
+  const PINK = [255, 72, 124], DUSK = [84, 60, 168], BLUE = [54, 98, 255], PEARL = [240, 232, 240];
   /** One more frame of the light show: a star rippling outward, looping. */
   function buildFrame() {
     if (!facets) cutFacets();
@@ -282,33 +284,47 @@
     g.beginPath(); g.arc(0, 0, BR, 0, Math.PI * 2); g.clip();
     g.fillStyle = '#2a1430'; g.fillRect(-BR, -BR, 2 * BR, 2 * BR);
     g.strokeStyle = 'rgba(255,240,225,.22)'; g.lineWidth = 0.8;
-    for (const { tri, z, d, arm, id } of facets) {
-      const wave = Math.sin(d * 6 - f / STEPS * 2 * Math.PI + 1.1 * arm), u = clamp(((wave * 0.5 + 0.5) * 3.4 + 0.75 * (rnd(id) - 0.4) + 0.2) / 4) * 3.999, i = Math.floor(u);
-      const glint = rnd(id + f * 7.3) > 0.975;   // now and then a facet catches the light
-      g.fillStyle = glint ? '#fff' : `rgb(${LIGHTS[i].map((v, j) => Math.min(255, Math.round((v + (LIGHTS[i + 1][j] - v) * (u - i)) * (0.74 + 0.36 * z)))).join()})`;
+    for (const { tri, y, z, d, arm, id } of facets) {
+      const wave = Math.sin(d * 6 - f / STEPS * 2 * Math.PI + 0.8 * arm);
+      const v = clamp(0.5 + 0.62 * y + 0.13 * wave + 0.12 * (rnd(id) - 0.5)), rim = clamp((0.72 - z) / 0.55) * 0.9, lum = 0.98 + 0.2 * wave + 0.25 * (rnd(id + 9) - 0.5);
+      const [p, q, m] = v < 0.5 ? [PINK, DUSK, v * 2] : [DUSK, BLUE, v * 2 - 1];
+      g.fillStyle = `rgb(${p.map((c0, j) => { const c1 = (c0 + (q[j] - c0) * m) * lum; return Math.min(255, Math.round(c1 + (PEARL[j] - c1) * rim)); }).join()})`;
       g.beginPath(); tri.forEach((v, j) => g[j ? 'lineTo' : 'moveTo'](v[0] * BR, v[1] * BR)); g.closePath(); g.fill(); g.stroke();
+      if (rnd(id + 40) > 0.6) {   // a point of light, twinkling
+        const b = 0.55 + 0.45 * Math.sin(2 * Math.PI * (f / STEPS + rnd(id + 60)));
+        g.fillStyle = `rgba(255,255,255,${(0.35 + 0.65 * b).toFixed(2)})`; g.beginPath(); g.arc(tri[1][0] * BR, tri[1][1] * BR, 1.1 + 1.3 * b, 0, Math.PI * 2); g.fill();
+      }
     }
     const over = (x, y, r0, r1, a, b) => { const s = g.createRadialGradient(x, y, r0, x, y, r1); s.addColorStop(0, a); s.addColorStop(1, b); g.fillStyle = s; g.fillRect(-BR, -BR, 2 * BR, 2 * BR); };
-    over(-BR * 0.35, -BR * 0.42, 0, BR * 0.9, 'rgba(255,255,255,.45)', 'rgba(255,255,255,0)');
-    over(0, 0, BR * 0.62, BR, 'rgba(20,6,30,0)', 'rgba(20,6,30,.55)');
+    over(-BR * 0.35, -BR * 0.42, 0, BR * 0.9, 'rgba(255,255,255,.3)', 'rgba(255,255,255,0)');
+    over(0, 0, BR * 0.62, BR, 'rgba(20,6,30,0)', 'rgba(20,10,40,.3)');
     frames.push(c);
   }
-  /** The ball: halo, crystal, sparkles. R: its radius; hot: 0-1, extra glow (more in the landing flash). */
-  function drawBall(ctx, x, y, R, t, hot) {
+  /** The glow round the ball; drawn first, so the pole stays grey in it. hot: 0-1, more in the landing flash. */
+  function halo(ctx, x, y, R, hot) {
     ctx.save();
     ctx.translate(x, y);
     const H = R * (2.6 + 1.7 * hot), gl = ctx.createRadialGradient(0, 0, R * 0.6, 0, 0, H);
-    gl.addColorStop(0, `rgba(255,196,130,${Math.min(1, 0.55 + 0.3 * hot)})`); gl.addColorStop(0.35, `rgba(241,94,34,${Math.min(0.5, 0.2 + 0.1 * hot)})`); gl.addColorStop(1, 'rgba(241,94,34,0)');
+    gl.addColorStop(0, `rgba(255,214,222,${Math.min(1, 0.55 + 0.3 * hot)})`); gl.addColorStop(0.35, `rgba(240,90,110,${Math.min(0.5, 0.2 + 0.1 * hot)})`); gl.addColorStop(1, 'rgba(240,90,110,0)');
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, H, 0, Math.PI * 2); ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.restore();
+  }
+  /** The ball: crystal, collar, sparkles. R: its radius. */
+  function drawBall(ctx, x, y, R, t, hot) {
+    if (!frames.length) buildFrame();
+    ctx.save();
+    ctx.translate(x, y);
     const z = R / BR * HALF;
     ctx.drawImage(frames[Math.floor(t / LOOP * STEPS) % STEPS % frames.length], -z, -z, 2 * z, 2 * z);
+    // The dark collar the pole comes out of, seen from below as in the street.
+    ctx.fillStyle = '#0a0d1c'; ctx.beginPath(); ctx.ellipse(0, 0.68 * R, 0.36 * R, 0.19 * R, 0, 0, Math.PI * 2); ctx.fill();
+    steel(ctx, 0, 0.66 * R, 1.06 * R, POLE * R);
     ctx.fillStyle = '#fff';
     ctx.beginPath();
     for (let i = 0; i < 9; i++) {   // each sparkle flares and fades, then moves
       const life = 900 + i * 130, n = Math.floor(t / life + i * 0.37), f = (t / life + i * 0.37) % 1;
-      const a = rnd(n + i * 31) * Math.PI * 2, d = R * Math.sqrt(rnd(n * 3 + i * 17)) * 0.95, S = R * (0.14 + 0.18 * rnd(n + i * 7)) * Math.sin(f * Math.PI) * (1 + 0.4 * Math.min(1, hot));
+      const a = rnd(n + i * 31) * Math.PI * 2, d = R * Math.sqrt(rnd(n * 3 + i * 17)) * 0.95, S = R * (0.1 + 0.13 * rnd(n + i * 7)) * Math.sin(f * Math.PI) * (1 + 0.4 * Math.min(1, hot));
       for (let j = 0; j < 8; j++) { const an = j * Math.PI / 4, rr = j % 2 ? S * 0.12 : S; ctx[j ? 'lineTo' : 'moveTo'](d * Math.cos(a) + rr * Math.cos(an), d * Math.sin(a) + rr * Math.sin(an)); }
       ctx.closePath();
     }
@@ -316,47 +332,80 @@
     ctx.restore();
   }
 
-  // The year in light bulbs, off and lit, over the logo.
-  const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif', SIGN = { w: 480, h: 230, s: 140 };
+  const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
   const logo = new Image();
   logo.src = 'assets/te-logo.png';
+
+  // The sign, after the one in Times Square: square, blocky numerals with cut
+  // corners, packed with coral and white bulbs, on a dark panel with a rail
+  // along the top. Each digit is a thick line through an 80 x 100 box.
+  const DIGITS = {
+    0: [[13.5, 25, 25, 13.5, 55, 13.5, 66.5, 25, 66.5, 75, 55, 86.5, 25, 86.5, 13.5, 75, 13.5, 25, 25, 13.5]],
+    1: [[16, 27, 44, 13.5, 44, 100]],
+    2: [[5, 30, 15, 13.5, 55, 13.5, 66.5, 25, 66.5, 38, 14, 86.5, 80, 86.5]],
+    3: [[4, 13.5, 55, 13.5, 66.5, 25, 66.5, 38, 56, 50, 66.5, 62, 66.5, 75, 55, 86.5, 4, 86.5], [28, 50, 56, 50]],
+    4: [[56, 100, 56, 0], [56, 4, 12, 64, 80, 64]],
+    5: [[76, 13.5, 14, 13.5, 14, 46, 55, 46, 66.5, 57, 66.5, 75, 55, 86.5, 4, 86.5]],
+    6: [[54, 0, 18, 50, 13.5, 62, 13.5, 75, 25, 86.5, 55, 86.5, 66.5, 75, 66.5, 62, 55, 50, 20, 50]],
+    7: [[0, 13.5, 66, 13.5, 28, 104]],
+    8: [[25, 13.5, 55, 13.5, 66.5, 25, 66.5, 38, 55, 50, 66.5, 62, 66.5, 75, 55, 86.5, 25, 86.5, 13.5, 75, 13.5, 62, 25, 50, 13.5, 38, 13.5, 25, 25, 13.5, 55, 13.5], [25, 50, 55, 50]],
+    9: [[26, 100, 62, 50, 66.5, 38, 66.5, 25, 55, 13.5, 25, 13.5, 13.5, 25, 13.5, 38, 25, 50, 60, 50]],
+  };
+  const SIGN = { w: 480, h: 128, m: 34, up: 12, z: 1.6 };   // panel, margin for the glow, rail, pixels per unit
   const signs = {};
-  function sign(year, lit) {
-    const key = year + (lit ? '+' : '-');
+  /** v: which bulbs sparkle (0-2 while lit; -1: off). */
+  function sign(year, v) {
+    const key = year + '/' + v;
     if (signs[key]) return signs[key];
-    const c = signs[key] = document.createElement('canvas'), g = c.getContext('2d'), z = SIGN.s;
-    c.width = SIGN.w; c.height = SIGN.h;
-    const font = (q) => { q.font = `800 ${z}px "Helvetica Neue", Helvetica, Arial, Roboto, sans-serif`; q.textAlign = 'center'; q.textBaseline = 'alphabetic'; q.lineJoin = 'round'; if ('letterSpacing' in q) q.letterSpacing = '9px'; };
-    const at = [String(year), SIGN.w / 2 + 4, SIGN.h - 70];
-    // The numerals, packed with bulbs like the ones in Times Square.
-    const n = document.createElement('canvas'), q = n.getContext('2d');
-    n.width = SIGN.w; n.height = SIGN.h; font(q);
-    q.lineWidth = 7; q.fillStyle = q.strokeStyle = lit ? '#e8852b' : '#111a2c'; q.strokeText(...at); q.fillText(...at);
-    q.globalCompositeOperation = 'source-atop';
-    q.fillStyle = lit ? '#fffbe8' : '#93a3ba';
-    q.beginPath();
-    for (let r = 0, y = 4; y < SIGN.h; y += 7.6, r++) for (let x = r % 2 ? 4.4 : 0; x < SIGN.w; x += 8.8) { q.moveTo(x + 3.3, y); q.arc(x, y, 3.3, 0, Math.PI * 2); }
-    q.fill();
-    font(g);
-    g.strokeStyle = 'rgba(8,14,28,.92)'; g.lineWidth = 26; g.strokeText(...at);   // a dark edge, clear of the map
-    if (lit) { g.shadowColor = '#f97316'; g.shadowBlur = 26; }
-    g.strokeStyle = lit ? '#f15e22' : '#64748b'; g.lineWidth = 13; g.strokeText(...at);
-    g.shadowBlur = 0;
-    g.drawImage(n, 0, 0);
-    return c;
-  }
-  function drawSign(ctx, x, y, s, year, lit, alpha, brand = true) {
-    const z = s / SIGN.s, put = (on, a) => { if (a > 0) { ctx.globalAlpha = alpha * a; ctx.drawImage(sign(year, on), x - SIGN.w / 2 * z, y - 30 * z, SIGN.w * z, SIGN.h * z); } };
-    ctx.save();
-    put(false, 1 - lit); put(true, lit);
-    if (brand && logo.complete && logo.naturalWidth) {
-      ctx.globalAlpha = alpha;
-      const lw = s * 2.4, lh = lw * logo.naturalHeight / logo.naturalWidth;
-      const ly = y + (SIGN.h - 30 - 50) * z, m = 0.1 * s;
-      ctx.fillStyle = 'rgba(11,20,36,.88)'; ctx.beginPath(); ctx.roundRect(x - lw / 2 - m, ly - m * 0.6, lw + 2 * m, lh + 1.2 * m, m); ctx.fill();   // keeps it clear of map labels
-      ctx.drawImage(logo, x - lw / 2, ly, lw, lh);
+    const { w, h, m, up, z } = SIGN, lit = v >= 0;
+    const make = () => { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = (w + 2 * m) * z; c.height = (h + 2 * m) * z; g.scale(z, z); g.translate(m, m); return [c, g]; };
+    const [c, g] = make(), [face, f] = make();
+    // The numerals alone, then bulbs only where they are.
+    f.strokeStyle = lit ? '#cf4038' : '#39445a'; f.lineWidth = 27; f.lineJoin = 'miter'; f.miterLimit = 6;
+    [...String(year)].forEach((d, i) => {
+      f.save();
+      f.translate(16 + i * 116, 14); f.scale(1.25, 1);
+      f.beginPath(); f.rect(0, 0, 80, 100); f.clip();
+      for (const line of DIGITS[d]) { f.beginPath(); for (let j = 0; j < line.length; j += 2) f[j ? 'lineTo' : 'moveTo'](line[j], line[j + 1]); f.stroke(); }
+      f.restore();
+    });
+    f.globalCompositeOperation = 'source-atop';
+    const HUES = lit ? ['#ff8a78', '#ff6f61', '#ffa892', '#f4574c'] : ['#5b6880', '#66748d', '#525e75', '#5b6880'];
+    for (let r = 0, y = 3; y < h; y += 5.6, r++) for (let q = 0, x = r % 2 ? 3 : 0; x < w; x += 6, q++) {
+      const n = r * 131 + q * 7, star = lit && rnd(n + v * 977) > 0.86;
+      f.fillStyle = star ? (rnd(n) > 0.35 ? '#ffffff' : '#ffe2a0') : HUES[Math.floor(rnd(n + 3) * 4)];
+      f.beginPath(); f.arc(x, y, star ? 2.9 : 2.2, 0, Math.PI * 2); f.fill();
     }
+    // The rail, the panel, the numerals' dark sides, then their faces.
+    g.strokeStyle = '#7c8799'; g.lineWidth = 2.4;
+    g.beginPath(); g.moveTo(4, -up); g.lineTo(w - 4, -up);
+    for (let i = 0; i <= 5; i++) { const x = 6 + i * (w - 12) / 5; g.moveTo(x, -up); g.lineTo(x, 0); }
+    g.stroke();
+    g.fillStyle = '#0a1120'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#3b475c'; g.lineWidth = 2; g.strokeRect(1, 1, w - 2, h - 2);
+    const [side, s] = make();
+    s.setTransform(1, 0, 0, 1, 0, 0); s.drawImage(face, 0, 0);
+    s.globalCompositeOperation = 'source-in'; s.fillStyle = lit ? '#5a1a1c' : '#1c2536'; s.fillRect(0, 0, side.width, side.height);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    for (let i = 5; i > 0; i--) g.drawImage(side, i * z, i * z);
+    if (lit) { g.shadowColor = 'rgba(255,96,80,.9)'; g.shadowBlur = 20 * z; }
+    g.drawImage(face, 0, 0);
+    return (signs[key] = c);
+  }
+  /** The sign with its panel's top at y, `width` wide. Returns the panel's height. */
+  function drawSign(ctx, x, y, width, year, lit, alpha, t) {
+    const { w, h, m } = SIGN, k = width / w;
+    const put = (v, a) => { if (a > 0) { ctx.globalAlpha = alpha * a; ctx.drawImage(sign(year, v), x - (w / 2 + m) * k, y - m * k, (w + 2 * m) * k, (h + 2 * m) * k); } };
+    ctx.save();
+    if (lit < 1) put(-1, 1);
+    put(Math.floor(t / 280) % 3, lit);
     ctx.restore();
+    return h * k;
+  }
+  /** The strip hung under the sign, as wide as it: for the time left, or the logo. */
+  function strip(ctx, x, y, width, height) {
+    ctx.fillStyle = '#0a1120'; ctx.strokeStyle = '#3b475c'; ctx.lineWidth = Math.max(1, width / 240);
+    ctx.fillRect(x - width / 2, y, width, height); ctx.strokeRect(x - width / 2, y, width, height);
   }
 
   /** Rings of light spreading over the Earth from the city after a landing. */
@@ -428,7 +477,7 @@
     if (ev) { show = null; midnight(ctx, proj3, t, base, P, ev, ev.at - ms, spot); return; }
 
     // In between: New York, on Santa's timing.
-    const soon = !!event(P, ms, SHOW + LEAD), c = P.cities.find((x) => x.name === HOME), at = spot(c), need = 147 * base;
+    const soon = !!event(P, ms, SHOW + LEAD), c = P.cities.find((x) => x.name === HOME), at = spot(c), need = 161 * base;
     if (show && (t < show.t0 || t > show.t0 + PERIOD)) show = null;
     if (!show) {
       if (soon || !at || at.room < need) return;
@@ -439,22 +488,21 @@
     if (!at || age > SHOW) return;
     const alpha = smooth(clamp(Math.min(age, SHOW - age) / FADE)) * show.seen;
     if (alpha < 0.01) return;
-    const R = 24 * base, plate = at.y - 14 * base, plateH = 24 * base, S = 60 * base, signTop = plate - plateH - 6 * base - 0.96 * S, low = signTop + 0.17 * S - R;
-    const travel = Math.max(0, Math.min(64 * base, at.room - need)), y = low - travel * (1 - smooth(clamp((age - FADE) / 8000)));
+    const R = 34 * base, W = WIDE * R, signH = W * SIGN.h / SIGN.w, slip = 23 * base, signTop = at.y - 11 * base - slip - signH, low = signTop - 1.2 * R;
+    const travel = Math.max(0, Math.min(66 * base, at.room - need)), y = low - travel * (1 - smooth(clamp((age - FADE) / 8000)));
     const landed = clamp((age - FADE - 7600) / 600);
     ctx.save();
     ctx.globalAlpha = alpha;
-    pole(ctx, at.x, at.y, low - travel - R - 7 * base, 3 * base);
-    drawBall(ctx, at.x, y, R, t, 0.15 + 0.35 * landed);
+    halo(ctx, at.x, y, R, 0.1 + 0.25 * landed);
+    steel(ctx, at.x, low - travel - R - 7 * base, signTop + 2, POLE * R);
+    steel(ctx, at.x, at.y - 12 * base, at.y, 4 * base);   // down to the city
+    drawBall(ctx, at.x, y, R, t, 0.1 + 0.25 * landed);
     // Under it the year in lights, and under that the time left.
-    drawSign(ctx, at.x, signTop, S, P.year, 1, alpha, false);
-    const text = togo(P, ms);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    drawSign(ctx, at.x, signTop, W, P.year, 1, alpha, t);
+    strip(ctx, at.x, signTop + signH, W, slip);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff7ed';
     ctx.font = `800 ${Math.round(15 * base)}px ${FONT}`;
-    const pw = Math.max(ctx.measureText(text).width + 22 * base, 112 * base);
-    ctx.fillStyle = 'rgba(11,20,36,.9)'; ctx.strokeStyle = '#f15e22'; ctx.lineWidth = 1.5 * base;
-    ctx.beginPath(); ctx.roundRect(at.x - pw / 2, plate - plateH, pw, plateH, 7 * base); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fff7ed'; ctx.fillText(text, at.x, plate - plateH / 2 + 0.5 * base);
+    ctx.fillText(togo(P, ms), at.x, signTop + signH + slip / 2 + 0.5 * base, W - 12 * base);
     ctx.restore();
   }
 
@@ -466,13 +514,11 @@
     return d ? `${n(d, 'day')} ${n(hr, 'hour')}` : hr ? `${n(hr, 'hour')} ${m} min` : `${m} min ${s % 60} s`;
   }
 
-  function pole(ctx, x, foot, top, pw) {
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = '#64748b'; ctx.lineWidth = pw; ctx.beginPath(); ctx.moveTo(x, foot); ctx.lineTo(x, top); ctx.stroke();
-    ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = pw * 0.4; ctx.stroke();
-    ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(x, top, pw * 0.9, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
+  /** A length of the pole: square grey steel, lit from the left. */
+  function steel(ctx, x, top, foot, pw) {
+    ctx.fillStyle = '#7f8a97'; ctx.fillRect(x - pw / 2, top, pw, foot - top);
+    ctx.fillStyle = '#b4bec9'; ctx.fillRect(x - pw / 2, top, pw * 0.2, foot - top);
+    ctx.fillStyle = '#525c69'; ctx.fillRect(x + pw * 0.24, top, pw * 0.26, foot - top);
   }
 
   /** The real thing: 10 to 1, the year lighting up, confetti, rings over the globe. */
@@ -483,16 +529,21 @@
     if (done) rings(ctx, proj3, c, base, age, ev.stage.stay);
     const at = spot(c);
     if (!at) return;
-    const k = base * Math.min(big ? 1.1 : 1, at.room / (258 * base));   // smaller where there's little space above the city
+    const k = base * Math.min(big ? 1.1 : 1, at.room / (315 * base));   // smaller where there's little space above the city
     if (k < 0.45 * base) return;
-    const R = 44 * k, s = 76 * k, signTop = at.y - 14 * k - 1.62 * s, low = signTop - R + 2 * k;
+    const R = 52 * k, W = WIDE * R, signH = W * SIGN.h / SIGN.w, slip = 50 * k, signTop = at.y - 12 * k - slip - signH, low = signTop - 1.2 * R;
     const travel = Math.max(0, Math.min(190 * k, low - R - 10 * k - (at.y - at.room))), y = low - travel * clamp(left / ev.stage.drop);
     const flash = done ? 1.6 * Math.exp(-age / 450) : 0, flick = age < 500 ? (Math.floor(age / 70) % 2 ? 1 : 0.35) : 1;
     ctx.save();
     ctx.globalAlpha = act;
-    pole(ctx, at.x, at.y, low - travel - R - 7 * k, 5 * k);
-    drawSign(ctx, at.x, signTop, s, P.year, done ? flick : 0, act);
-    drawBall(ctx, at.x, y, R * (1 + 0.1 * flash), t, done ? act + flash : 0.15 + clamp(1 - left / 10e3) * 0.7);
+    const hot = done ? act + flash : 0.15 + clamp(1 - left / 10e3) * 0.7;
+    halo(ctx, at.x, y, R * (1 + 0.1 * flash), hot);
+    steel(ctx, at.x, low - travel - R - 7 * k, signTop + 2, POLE * R);
+    steel(ctx, at.x, at.y - 13 * k, at.y, 6 * k);   // down to the city
+    drawBall(ctx, at.x, y, R * (1 + 0.1 * flash), t, hot);
+    drawSign(ctx, at.x, signTop, W, P.year, done ? flick : 0, act, t);
+    strip(ctx, at.x, signTop + signH, W, slip);
+    if (logo.complete && logo.naturalWidth) { const lw = Math.min(W * 0.8, (slip - 10 * k) * logo.naturalWidth / logo.naturalHeight), lh = lw * logo.naturalHeight / logo.naturalWidth; ctx.drawImage(logo, at.x - lw / 2, signTop + signH + (slip - lh) / 2, lw, lh); }
     ctx.restore();
     if (done) { burst(ctx, at.x, y, base, age, big); return; }
     if (left > 10e3) return;
