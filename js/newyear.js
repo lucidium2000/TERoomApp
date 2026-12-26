@@ -2,7 +2,8 @@
 /* New Year around the world (the Holiday switch, Dec 26 - Jan 1; js/holiday.js).
  *
  * Before New Year's Eve: a countdown to this device's midnight, light confetti,
- * a star with the new year above the pole and a ThousandEyes blimp. From the
+ * a star with the new year above the pole and a ThousandEyes crystal ball going
+ * round the globe; in the last minute it drops down a lit pole. From the
  * first midnight (Kiribati, 10:00 UTC on Dec 31): fireworks over each city as
  * it reaches the new year, a golden midnight line sweeping west, and a banner
  * naming who just celebrated and who's next. City times come from the
@@ -89,7 +90,7 @@
     const s = Math.max(0, Math.ceil(ms / 1000)), d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
     return `${d ? d + 'd ' : ''}${d || h ? two(h) + 'h ' : ''}${two(m)}m ${two(s % 60)}s`;
   }
-  const short = (ms) => { const m = Math.ceil(ms / MIN); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ' ' + (m % 60) + 'm' : ''}` : `${m} min`; };
+  const short = (ms) => { if (ms < MIN) return `${Math.ceil(ms / 1000)} s`; const m = Math.ceil(ms / MIN); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ' ' + (m % 60) + 'm' : ''}` : `${m} min`; };
   const names = (s) => s.names.slice(0, 2).join(' & ');
   function tick(el, ms) {
     const P = schedule(ms), left = P.local - ms;
@@ -221,55 +222,77 @@
     if (any) { ctx.fillStyle = 'rgba(253,224,71,.9)'; ctx.fill(); }
   }
 
-  // ── The blimp ──────────────────────────────────────────
-  const BW = 170, BH = 92, SC = 3, PERIOD = 46000;
-  const BULBS = 11;
-  let sprites = null;
+  // ── The ball ──────────────────────────────────────────
+  // A crystal ball of lit facets with the logo round its middle. Pre-drawn as a
+  // few frames of turning by one facet, so they loop; the glints are live.
+  const BR = 40, HALF = 48, SC = 3, TURNS = 10, ROWS = 11, COLUMNS = 20, PERIOD = 46000;
+  let frames = null;
   const logo = new Image();
-  logo.onload = () => { sprites = null; };   // redrawn with the logo once it's in
+  logo.onload = () => { frames = null; };   // redrawn with the logo once it's in
   logo.src = 'assets/te-logo.png';
-  function buildBlimp() {
-    sprites = {};
-    for (const dir of ['R', 'L']) {
-      const c = document.createElement('canvas'); c.width = BW * SC; c.height = BH * SC;
+  function buildBall() {
+    frames = [];
+    const mix = (c, d, f) => c.map((v, i) => v + (d[i] - v) * f);
+    for (let f = 0; f < TURNS; f++) {
+      const c = document.createElement('canvas'); c.width = c.height = HALF * 2 * SC;
       const g = c.getContext('2d');
-      g.scale(SC, SC); g.translate(BW / 2, 40);
-      g.save();
-      if (dir === 'L') g.scale(-1, 1);
-      g.lineJoin = 'round';
-      // tail fins
-      g.fillStyle = '#f15e22'; g.strokeStyle = '#7c2d12'; g.lineWidth = 0.8;
-      for (const s of [-1, 1]) { g.beginPath(); g.moveTo(-42, 8 * s); g.lineTo(-68, 26 * s); g.lineTo(-74, 24 * s); g.lineTo(-62, 3 * s); g.closePath(); g.fill(); g.stroke(); }
-      // gondola
-      g.strokeStyle = '#94a3b8'; g.lineWidth = 0.9;
-      for (const x of [-9, 11]) { g.beginPath(); g.moveTo(x, 22); g.lineTo(x * 0.9, 31); g.stroke(); }
-      g.fillStyle = '#1e293b'; g.strokeStyle = '#facc15';
-      g.beginPath(); if (g.roundRect) g.roundRect(-14, 30, 30, 10, 4); else g.rect(-14, 30, 30, 10); g.fill(); g.stroke();
-      g.fillStyle = '#fde68a';
-      for (const x of [-9, -2, 5]) g.fillRect(x, 32.6, 4.4, 3.6);
-      // envelope, shaded from above, with orange nose and tail
-      g.save();
-      g.beginPath(); g.ellipse(0, 0, 66, 24, 0, 0, Math.PI * 2);
-      const gr = g.createLinearGradient(0, -24, 0, 24);
-      gr.addColorStop(0, '#f8fafc'); gr.addColorStop(0.45, '#dbe4ee'); gr.addColorStop(1, '#64748b');
-      g.fillStyle = gr; g.fill(); g.clip();
-      g.fillStyle = 'rgba(241,94,34,.92)'; g.fillRect(-70, -26, 20, 52); g.fillRect(52, -26, 20, 52);
-      g.strokeStyle = 'rgba(30,41,59,.16)'; g.lineWidth = 0.7;
-      for (const y of [8, 17]) { g.beginPath(); g.ellipse(0, 0, 66, y, 0, 0, Math.PI * 2); g.stroke(); }
+      g.scale(SC, SC); g.translate(HALF, HALF);
+      g.fillStyle = '#334155'; g.beginPath(); g.arc(0, 0, BR, 0, Math.PI * 2); g.fill();
+      g.save(); g.beginPath(); g.arc(0, 0, BR, 0, Math.PI * 2); g.clip();
+      const pt = (row, col) => {
+        const la = Math.PI * (row / ROWS - 0.5), lo = (col + f / TURNS) * 2 * Math.PI / COLUMNS;
+        return [Math.cos(la) * Math.sin(lo), Math.sin(la), Math.cos(la) * Math.cos(lo)];
+      };
+      g.lineWidth = 0.35; g.strokeStyle = 'rgba(15,23,42,.55)'; g.lineJoin = 'round';
+      for (let r = 0; r < ROWS; r++) for (let q = 0; q < COLUMNS; q++) {
+        const A = pt(r, q), B = pt(r, q + 1), C = pt(r + 1, q + 1), D = pt(r + 1, q);
+        [[A, B, C], [A, C, D]].forEach((tri, i) => {   // each facet is two triangles, one catching more light
+          const n = [0, 1, 2].map((j) => (tri[0][j] + tri[1][j] + tri[2][j]) / 3);
+          if (n[2] < -0.05) return;
+          const lit = Math.max(0, -0.45 * n[0] - 0.6 * n[1] + 0.66 * n[2]);   // from the upper left
+          let col = mix([51, 85, 140], [226, 240, 255], Math.min(1, lit * 1.05));
+          col = mix(col, [241, 94, 34], 0.6 * Math.max(0, n[0] * 0.7 + n[1] * 0.55 - 0.1));   // orange glow from the lower right
+          col = mix(col, [255, 255, 255], i ? 0.22 * lit : 0);
+          g.fillStyle = `rgb(${col.map(Math.round).join()})`;
+          g.beginPath(); tri.forEach((v, j) => g[j ? 'lineTo' : 'moveTo'](v[0] * BR, v[1] * BR)); g.closePath(); g.fill(); g.stroke();
+        });
+      }
+      g.fillStyle = '#0b1424'; g.fillRect(-BR, -9.5, BR * 2, 19);
+      g.fillStyle = '#facc15'; g.fillRect(-BR, -10.3, BR * 2, 1.1); g.fillRect(-BR, 9.2, BR * 2, 1.1);
       g.restore();
-      g.strokeStyle = 'rgba(15,23,42,.55)'; g.lineWidth = 0.8;
-      g.beginPath(); g.ellipse(0, 0, 66, 24, 0, 0, Math.PI * 2); g.stroke();
-      g.restore();
-      // The logo on its own dark panel, never mirrored so it always reads.
-      const pw = 82, ph = 17;
-      g.fillStyle = '#0b1424'; g.strokeStyle = '#facc15'; g.lineWidth = 0.9;
-      g.beginPath(); if (g.roundRect) g.roundRect(-pw / 2, -ph / 2, pw, ph, 4); else g.rect(-pw / 2, -ph / 2, pw, ph); g.fill(); g.stroke();
       if (logo.complete && logo.naturalWidth) {
-        const z = Math.min((pw - 8) / logo.naturalWidth, (ph - 3) / logo.naturalHeight), lw = logo.naturalWidth * z, lh = logo.naturalHeight * z;
+        const z = Math.min(69 / logo.naturalWidth, 16 / logo.naturalHeight), lw = logo.naturalWidth * z, lh = logo.naturalHeight * z;
         g.drawImage(logo, -lw / 2, -lh / 2, lw, lh);
       }
-      sprites[dir] = c;
+      g.strokeStyle = 'rgba(224,242,254,.8)'; g.lineWidth = 0.9; g.beginPath(); g.arc(0, 0, BR, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#facc15'; g.fillRect(-5, -BR - 3.5, 10, 4.5);   // the cap it hangs from
+      frames.push(c);
     }
+  }
+  /** The ball at a point: halo, crystal, glints. s: scale (1 = 40 px radius); hot: 0-1, extra glow. */
+  function drawBall(ctx, x, y, s, t, alpha, hot) {
+    if (alpha <= 0) return;
+    if (!frames) buildBall();
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y); ctx.scale(s, s);
+    const H = BR * (1.7 + 0.8 * hot), gl = ctx.createRadialGradient(0, 0, BR * 0.8, 0, 0, H);
+    gl.addColorStop(0, `rgba(253,230,138,${0.5 + 0.35 * hot})`); gl.addColorStop(0.4, 'rgba(241,94,34,.18)'); gl.addColorStop(1, 'rgba(241,94,34,0)');
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, H, 0, Math.PI * 2); ctx.fill();
+    ctx.drawImage(frames[Math.floor(t / 130) % TURNS], -HALF, -HALF, HALF * 2, HALF * 2);
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    for (let i = 0; i < 9; i++) {   // each glint flares and fades, then moves to another facet
+      const life = 900 + i * 130, n = Math.floor(t / life + i * 0.37), f = (t / life + i * 0.37) % 1;
+      const rnd = (z) => { const v = Math.sin(n * 127.1 + i * 311.7 + z * 74.7) * 43758.5453; return v - Math.floor(v); };
+      const a = rnd(1) * Math.PI * 2, d = BR * Math.sqrt(rnd(2)) * 0.95, gx = d * Math.cos(a), gy = d * Math.sin(a);
+      if (Math.abs(gy) < 13) continue;   // not over the logo
+      const R = (5 + 4 * rnd(3)) * Math.sin(f * Math.PI);
+      for (let j = 0; j < 8; j++) { const an = j * Math.PI / 4, rr = j % 2 ? R * 0.16 : R; ctx[j ? 'lineTo' : 'moveTo'](gx + rr * Math.cos(an), gy + rr * Math.sin(an)); }
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.restore();
   }
 
   const SAYINGS = [
@@ -290,46 +313,74 @@
   for (let i = ORDER.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ORDER[i], ORDER[j]] = [ORDER[j], ORDER[i]]; }
   const TALK = { head: 'Happy New Year!', fill: '#fff7ed', line: '#f15e22', headCol: '#c2410c', bodyCol: '#431407' };
 
-  function blimp(ctx, cam, proj3, k, t, w, h) {
-    if (!sprites) buildBlimp();
+  const DROP = 60e3, STAY = 25e3, FADE = 1500;   // the last minute; how long it rests after midnight
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  /** Circling the globe (or, zoomed in, crossing the top of the screen), with something to say. */
+  function ballTour(ctx, cam, proj3, k, t, w, h, alpha) {
     const u = (t % PERIOD) / PERIOD, r = 1.3, tilt = 0.26;
-    const at = (a) => proj3([0, 1, 2].map((j) => r * (Math.cos(a) * cam.e[j] + Math.sin(a) * (Math.cos(tilt) * cam.c[j] + Math.sin(tilt) * cam.n[j])) + 0.14 * cam.n[j]));
-    // Zoomed out: round the globe, behind it half the time. Zoomed in: across the top of the screen.
+    // Zoomed out: round the globe, behind it half the time.
     const orbit = cam.Rw * r < 0.62 * Math.min(w, h);
-    let p, q, s;
-    if (orbit) { const th = u * Math.PI * 2; p = at(th); q = at(th + 0.03); s = k * (0.72 + 0.33 * Math.sin(th)); }
-    else {
-      const v = u / 0.6, bn = bannerBox(), minY = (bn ? bn.bottom : 0) + 125 * k;
-      const xy = (z) => [w + 120 * k - z * (w + 240 * k), Math.max(minY, h * (0.32 - 0.05 * Math.sin(z * Math.PI)))];
-      if (v <= 1) { p = xy(v); q = xy(v + 0.002); }
+    let p, s;
+    if (orbit) {
+      const a = u * Math.PI * 2;
+      p = proj3([0, 1, 2].map((j) => r * (Math.cos(a) * cam.e[j] + Math.sin(a) * (Math.cos(tilt) * cam.c[j] + Math.sin(tilt) * cam.n[j])) + 0.14 * cam.n[j]));
+      s = k * (0.72 + 0.33 * Math.sin(a));
+    } else {
+      const v = u / 0.6, bn = bannerBox(), minY = (bn ? bn.bottom : 0) + 135 * k;
+      if (v <= 1) p = [w + 90 * k - v * (w + 180 * k), Math.max(minY, h * (0.32 - 0.05 * Math.sin(v * Math.PI)))];
       s = k;
     }
-    if (!p || !q) { hush(false); return; }
-    const flip = q[0] < p[0], y = p[1] + Math.sin(t / 900) * 3 * k;
+    if (!p) { hush(false); return; }
+    const y = p[1] + Math.sin(t / 900) * 3 * k;
+    drawBall(ctx, p[0], y, s, t, alpha, 0);
+    const from = 0.15, LEN = 0.17;
+    if (alpha === 1 && u > from && u < from + LEN) {
+      const age = (u - from) * PERIOD, pop = Math.min(1, age / 220);
+      bubble(ctx, p[0], y - 54 * s, k * (0.6 + 0.4 * pop), Math.min(1, (LEN * PERIOD - age) / 400), SAYINGS[ORDER[Math.floor(t / PERIOD) % ORDER.length]], w, TALK);
+    } else hush(false);
+  }
+
+  /** The last minute before this device's midnight: down a lit pole over the globe, landing as the year turns. */
+  function ballDrop(ctx, cam, t, w, h, P, left, alpha) {
+    const k = Math.max(0.7, Math.min(1.8, Math.min(w, h) / 800));   // sized to the screen, not the globe's zoom
+    const bn = bannerBox(), S1 = 1.35 * k, x = cam.C[0], top = (bn ? bn.bottom : 60) + BR * S1 + 14, end = Math.max(top + 40, h * 0.73 - 145 * k);   // the numbers under it stay clear of the outage card
+    const done = left <= 0, y = top + (end - top) * clamp(1 - left / DROP), foot = end + BR * S1 + 6 * k;
     ctx.save();
-    ctx.translate(p[0], y);
-    ctx.rotate(Math.sin(t / 1300) * 0.03);
-    ctx.scale(s, s);
-    // propeller, then the airship, then a string of lights twinkling along its belly
-    const px = flip ? 18 : -17;
-    ctx.strokeStyle = 'rgba(226,232,240,.75)'; ctx.lineWidth = 1.6;
-    const pr = 7 * Math.sin(t / 38);
-    ctx.beginPath(); ctx.moveTo(px, 35 - pr); ctx.lineTo(px, 35 + pr); ctx.stroke();
-    ctx.drawImage(sprites[flip ? 'L' : 'R'], -BW / 2, -40, BW, BH);
-    for (let c = 0; c < 3; c++) {
-      ctx.fillStyle = ['#fde047', '#fb923c', '#38bdf8'][c];
-      ctx.globalAlpha = 0.45 + 0.55 * Math.abs(Math.sin(t / 480 + c * 1.05));
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = 'rgba(148,163,184,.75)'; ctx.lineWidth = 3 * k; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x, top - BR * S1); ctx.lineTo(x, foot); ctx.stroke();
+    for (let c = 0; c < 2; c++) {   // chasing lights down the pole
+      ctx.fillStyle = c ? '#fde047' : '#fb923c';
+      ctx.globalAlpha = alpha * (Math.floor(t / 260) % 2 === c ? 1 : 0.35);
       ctx.beginPath();
-      for (let i = c; i < BULBS; i += 3) { const x = -50 + i * 10, by = 24 * Math.sqrt(1 - (x / 66) ** 2); ctx.moveTo(x + 1.7, by); ctx.arc(x, by, 1.7, 0, Math.PI * 2); }
+      for (let i = c, yy; (yy = top - BR * S1 + i * 13 * k) <= foot; i += 2) { ctx.moveTo(x + 2.2 * k, yy); ctx.arc(x, yy, 2.2 * k, 0, Math.PI * 2); }
       ctx.fill();
     }
     ctx.restore();
-    // Something to say once a lap, while it's out in front.
-    const from = 0.15, LEN = 0.17;
-    if (u > from && u < from + LEN) {
-      const age = (u - from) * PERIOD, pop = Math.min(1, age / 220);
-      bubble(ctx, p[0], y - 34 * s, k * (0.6 + 0.4 * pop), Math.min(1, (LEN * PERIOD - age) / 400), SAYINGS[ORDER[Math.floor(t / PERIOD) % ORDER.length]], w, TALK);
-    } else hush(false);
+    drawBall(ctx, x, y, S1 * (done ? 1 + 0.12 * Math.exp(left / 700) : 1), t, alpha, done ? 1 : clamp(1 - left / 10e3) * 0.7);
+    // Below it: the last ten seconds, then the year.
+    const sec = Math.ceil(left / 1000);
+    if (!done && sec > 10) return;
+    const into = done ? Math.min(1, -left / 300) : 1 - (left / 1000 - (sec - 1)), size = (done ? 74 : 66) * k * (done ? 0.7 + 0.3 * into : 1.25 - 0.25 * Math.min(1, into * 4));
+    ctx.save();
+    ctx.globalAlpha = alpha * (done ? 1 : Math.min(1, (1 - into) * 4));
+    ctx.font = `800 ${Math.round(size)}px system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    const text = done ? String(P.year) : String(sec), ty = foot + 44 * k;
+    ctx.strokeStyle = 'rgba(11,20,36,.8)'; ctx.lineWidth = 9 * k; ctx.strokeText(text, x, ty);
+    ctx.strokeStyle = '#f15e22'; ctx.lineWidth = 4 * k; ctx.strokeText(text, x, ty);
+    ctx.fillStyle = '#fff7ed'; ctx.fillText(text, x, ty);
+    ctx.restore();
+  }
+
+  function ball(ctx, cam, proj3, k, t, w, h, P, ms) {
+    const left = P.local - ms;   // to this device's midnight (negative after it)
+    if (left > DROP || left < -STAY) {
+      ballTour(ctx, cam, proj3, k, t, w, h, clamp(left > 0 ? (left - DROP) / FADE : (-STAY - left) / FADE));
+      return;
+    }
+    hush(false);
+    ballDrop(ctx, cam, t, w, h, P, left, clamp(Math.min(DROP - left, left + STAY) / FADE));
   }
 
   let warned = false;
@@ -348,7 +399,7 @@
         midnightLine(ctx, cam, proj3, k, P, ms, t);
         star(ctx, proj3, k * 1.15, t, String(P.year));
         fireworks(ctx, proj3, k, w, h, P, ms, t);
-        blimp(ctx, cam, proj3, k, t, w, h);
+        ball(ctx, cam, proj3, k, t, w, h, P, ms);
       } catch (e) {
         if (!warned) { warned = true; console.warn('[holiday]', e); }
       }
