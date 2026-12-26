@@ -2,8 +2,9 @@
 /* New Year around the world (the Holiday switch, Dec 26 - Jan 1; js/holiday.js).
  *
  * Before New Year's Eve: a countdown to this device's midnight, light confetti,
- * a star with the new year above the pole and a ThousandEyes crystal ball going
- * round the globe; in the last minute it drops down a lit pole. From the
+ * a star with the new year above the pole and a ThousandEyes crystal ball that
+ * drops down a lit pole now and then; for each midnight on the way, and biggest
+ * of all for this device's own, it's a real countdown. From the
  * first midnight (Kiribati, 10:00 UTC on Dec 31): fireworks over each city as
  * it reaches the new year, a golden midnight line sweeping west, and a banner
  * naming who just celebrated and who's next. City times come from the
@@ -98,7 +99,7 @@
     const head = left > 0 ? `Next stop: ${P.year}` : `Happy New Year ${P.year}!`;
     const clock = left > 0 ? countdown(left) : '';
     let line;
-    if (!past.length) line = 'ThousandEyes keeps watch until midnight, your time.';
+    if (!past.length) line = 'ThousandEyes keeps watch until midnight.';
     else if (next) line = `${names(past[past.length - 1])} ${ms - past[past.length - 1].at < 10 * MIN ? 'just reached' : 'already in'} ${P.year}. Next: ${next.names[0]} in ${short(next.at - ms)}`;
     else line = `The whole world is in ${P.year}. Here's to a year of clear visibility.`;
     const put = (sel, t) => { const n = el.querySelector(sel); if (n && n.textContent !== t) n.textContent = t; };
@@ -313,38 +314,16 @@
   for (let i = ORDER.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ORDER[i], ORDER[j]] = [ORDER[j], ORDER[i]]; }
   const TALK = { head: 'Happy New Year!', fill: '#fff7ed', line: '#f15e22', headCol: '#c2410c', bodyCol: '#431407' };
 
-  const DROP = 60e3, STAY = 25e3, FADE = 1500;   // the last minute; how long it rests after midnight
+  const FADE = 1500;
+  const BIG = { drop: 60e3, stay: 25e3 };    // this device's midnight: the last minute, over the globe
+  const ZONE = { drop: 20e3, stay: 12e3 };   // every other midnight on the way
+  const MINI = { drop: 11e3, stay: 9e3 };    // in between: once every PERIOD, just for show
   const clamp = (v) => Math.max(0, Math.min(1, v));
-  /** Circling the globe (or, zoomed in, crossing the top of the screen), with something to say. */
-  function ballTour(ctx, cam, proj3, k, t, w, h, alpha) {
-    const u = (t % PERIOD) / PERIOD, r = 1.3, tilt = 0.26;
-    // Zoomed out: round the globe, behind it half the time.
-    const orbit = cam.Rw * r < 0.62 * Math.min(w, h);
-    let p, s;
-    if (orbit) {
-      const a = u * Math.PI * 2;
-      p = proj3([0, 1, 2].map((j) => r * (Math.cos(a) * cam.e[j] + Math.sin(a) * (Math.cos(tilt) * cam.c[j] + Math.sin(tilt) * cam.n[j])) + 0.14 * cam.n[j]));
-      s = k * (0.72 + 0.33 * Math.sin(a));
-    } else {
-      const v = u / 0.6, bn = bannerBox(), minY = (bn ? bn.bottom : 0) + 135 * k;
-      if (v <= 1) p = [w + 90 * k - v * (w + 180 * k), Math.max(minY, h * (0.32 - 0.05 * Math.sin(v * Math.PI)))];
-      s = k;
-    }
-    if (!p) { hush(false); return; }
-    const y = p[1] + Math.sin(t / 900) * 3 * k;
-    drawBall(ctx, p[0], y, s, t, alpha, 0);
-    const from = 0.15, LEN = 0.17;
-    if (alpha === 1 && u > from && u < from + LEN) {
-      const age = (u - from) * PERIOD, pop = Math.min(1, age / 220);
-      bubble(ctx, p[0], y - 54 * s, k * (0.6 + 0.4 * pop), Math.min(1, (LEN * PERIOD - age) / 400), SAYINGS[ORDER[Math.floor(t / PERIOD) % ORDER.length]], w, TALK);
-    } else hush(false);
-  }
 
-  /** The last minute before this device's midnight: down a lit pole over the globe, landing as the year turns. */
-  function ballDrop(ctx, cam, t, w, h, P, left, alpha) {
-    const k = Math.max(0.7, Math.min(1.8, Math.min(w, h) / 800));   // sized to the screen, not the globe's zoom
-    const bn = bannerBox(), S1 = 1.35 * k, x = cam.C[0], top = (bn ? bn.bottom : 60) + BR * S1 + 14, end = Math.max(top + 40, h * 0.73 - 145 * k);   // the numbers under it stay clear of the outage card
-    const done = left <= 0, y = top + (end - top) * clamp(1 - left / DROP), foot = end + BR * S1 + 6 * k;
+  /** The ball on its lit pole, `left` ms before landing (negative once it's down).
+   *  under(left): what to write below it. Returns where the ball is. */
+  function dropBall(ctx, x, k, top, end, t, left, stage, alpha, under) {
+    const S1 = 1.35 * k, done = left <= 0, y = top + (end - top) * clamp(1 - left / stage.drop), foot = end + BR * S1 + 6 * k;
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.strokeStyle = 'rgba(148,163,184,.75)'; ctx.lineWidth = 3 * k; ctx.lineCap = 'round';
@@ -358,29 +337,61 @@
     }
     ctx.restore();
     drawBall(ctx, x, y, S1 * (done ? 1 + 0.12 * Math.exp(left / 700) : 1), t, alpha, done ? 1 : clamp(1 - left / 10e3) * 0.7);
-    // Below it: the last ten seconds, then the year.
-    const sec = Math.ceil(left / 1000);
-    if (!done && sec > 10) return;
-    const into = done ? Math.min(1, -left / 300) : 1 - (left / 1000 - (sec - 1)), size = (done ? 74 : 66) * k * (done ? 0.7 + 0.3 * into : 1.25 - 0.25 * Math.min(1, into * 4));
-    ctx.save();
-    ctx.globalAlpha = alpha * (done ? 1 : Math.min(1, (1 - into) * 4));
-    ctx.font = `800 ${Math.round(size)}px system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-    const text = done ? String(P.year) : String(sec), ty = foot + 44 * k;
-    ctx.strokeStyle = 'rgba(11,20,36,.8)'; ctx.lineWidth = 9 * k; ctx.strokeText(text, x, ty);
-    ctx.strokeStyle = '#f15e22'; ctx.lineWidth = 4 * k; ctx.strokeText(text, x, ty);
-    ctx.fillStyle = '#fff7ed'; ctx.fillText(text, x, ty);
-    ctx.restore();
+    const text = under(left);
+    if (text) {
+      const into = done ? Math.min(1, -left / 300) : 1 - (left / 1000 - (Math.ceil(left / 1000) - 1));   // a number pops in, then fades for the next
+      const size = (done ? 74 : 66) * k * (done ? 0.7 + 0.3 * into : 1.25 - 0.25 * Math.min(1, into * 4)), ty = foot + 44 * k;
+      ctx.save();
+      ctx.globalAlpha = alpha * (done ? 1 : Math.min(1, (1 - into) * 4));
+      ctx.font = `800 ${Math.round(size)}px system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(11,20,36,.8)'; ctx.lineWidth = 9 * k; ctx.strokeText(text, x, ty);
+      ctx.strokeStyle = '#f15e22'; ctx.lineWidth = 4 * k; ctx.strokeText(text, x, ty);
+      ctx.fillStyle = '#fff7ed'; ctx.fillText(text, x, ty);
+      ctx.restore();
+    }
+    return y - (BR + 13) * S1;   // where a speech bubble points
   }
 
-  function ball(ctx, cam, proj3, k, t, w, h, P, ms) {
-    const left = P.local - ms;   // to this device's midnight (negative after it)
-    if (left > DROP || left < -STAY) {
-      ballTour(ctx, cam, proj3, k, t, w, h, clamp(left > 0 ? (left - DROP) / FADE : (-STAY - left) / FADE));
+  function ball(ctx, cam, t, w, h, P, ms) {
+    const base = Math.max(0.7, Math.min(1.8, Math.min(w, h) / 800));   // sized to the screen, not the globe's zoom
+    const bn = bannerBox(), roof = bn ? bn.bottom : 60, R = BR * 1.35;
+    const within = (left, stage) => left <= stage.drop && left >= -stage.stay;
+    const fade = (left, stage) => clamp(Math.min(stage.drop - left, left + stage.stay) / FADE);
+    const count = (left) => (left <= 0 ? String(P.year) : left <= 10e3 ? String(Math.ceil(left / 1000)) : '');
+
+    // This device's own midnight: the big one.
+    const mine = P.local - ms;
+    if (within(mine, BIG)) {
+      const top = roof + R * base + 14;   // (its numbers stay clear of the outage card)
+      hush(false);
+      dropBall(ctx, cam.C[0], base, top, Math.max(top + 40, h * 0.73 - 145 * base), t, mine, BIG, fade(mine, BIG), count);
       return;
     }
-    hush(false);
-    ballDrop(ctx, cam, t, w, h, P, left, clamp(Math.min(DROP - left, left + STAY) / FADE));
+
+    // The smaller ones stand to the right of the outage card.
+    const sk = base * 0.72, x = Math.min(w - 90 * sk, cam.C[0] + 0.21 * w), top = roof + R * sk + 14, end = Math.max(top + 40, h * 0.6);
+    const talk = (y, left, stage, head, line) => {   // once it's down, for as long as it stays
+      const age = -left, a = Math.min(1, (stage.stay - age) / 400);
+      if (age > 0 && a > 0) bubble(ctx, x, y, base * (0.6 + 0.4 * Math.min(1, age / 220)), a, line, w, Object.assign({}, TALK, { head }));
+      else hush(false);
+    };
+    const lap = Math.floor(t / PERIOD), say = SAYINGS[ORDER[lap % ORDER.length]];
+
+    // A midnight somewhere else in the world.
+    const zone = P.stops.find((s) => within(s.at - ms, ZONE));
+    if (zone) {
+      const left = zone.at - ms;
+      talk(dropBall(ctx, x, sk, top, end, t, left, ZONE, fade(left, ZONE), count), left, ZONE, `Happy New Year, ${zone.names[0]}!`, say);
+      return;
+    }
+
+    // Otherwise a drop just for show, once every PERIOD - unless a real one is about to start.
+    const left = MINI.drop - (t % PERIOD), busy = P.stops.some((s) => within(s.at - ms, { drop: ZONE.drop + MINI.drop + MINI.stay, stay: 0 })) || within(mine, { drop: BIG.drop + MINI.drop + MINI.stay, stay: 0 });
+    if (busy || !within(left, MINI)) { hush(false); return; }
+    const days = Math.floor(mine / DAY);
+    const head = mine <= 0 ? 'Happy New Year!' : mine >= DAY ? `${days} day${days === 1 ? '' : 's'} to ${P.year}` : `${short(mine)} to ${P.year}`;
+    talk(dropBall(ctx, x, sk, top, end, t, left, MINI, fade(left, MINI), () => ''), left, MINI, head, say);
   }
 
   let warned = false;
@@ -399,7 +410,7 @@
         midnightLine(ctx, cam, proj3, k, P, ms, t);
         star(ctx, proj3, k * 1.15, t, String(P.year));
         fireworks(ctx, proj3, k, w, h, P, ms, t);
-        ball(ctx, cam, proj3, k, t, w, h, P, ms);
+        ball(ctx, cam, t, w, h, P, ms);
       } catch (e) {
         if (!warned) { warned = true; console.warn('[holiday]', e); }
       }
