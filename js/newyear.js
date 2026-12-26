@@ -242,8 +242,8 @@
 
   // ── The ball ──────────────────────────────────────────────
   // A crystal ball on a pole over New York, upright on the screen so it reads
-  // at any zoom. It fades in and out on Santa's timing, sliding down to a plate
-  // with the time left. At each midnight around the world it's in the city
+  // at any zoom. It fades in and out on Santa's timing, sliding down to the
+  // year in light bulbs with the time left under it. At each midnight around the world it's in the city
   // celebrating: a 10-to-1 count, the year lights up and rings of light spread
   // over the globe. The ball (a rippling light show over triangles of crystal)
   // and the sign are pre-drawn: too many shapes to draw every frame.
@@ -326,19 +326,30 @@
     if (signs[key]) return signs[key];
     const c = signs[key] = document.createElement('canvas'), g = c.getContext('2d'), z = SIGN.s;
     c.width = SIGN.w; c.height = SIGN.h;
-    g.font = `900 ${z}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
-    const at = [String(year), SIGN.w / 2, SIGN.h - 70];
-    if (lit) { g.shadowColor = '#f15e22'; g.shadowBlur = 40; }
-    g.strokeStyle = lit ? '#f15e22' : 'rgba(100,116,139,.75)'; g.lineWidth = z * 0.12; g.strokeText(...at);
-    g.shadowBlur = 0; g.fillStyle = lit ? '#fff7e0' : '#1e293b'; g.fillText(...at);
-    g.setLineDash([z * 0.02, z * 0.085]); g.lineCap = 'round'; g.lineWidth = z * 0.045; g.strokeStyle = lit ? '#fbbf24' : 'rgba(148,163,184,.55)'; g.strokeText(...at);
+    const font = (q) => { q.font = `800 ${z}px "Helvetica Neue", Helvetica, Arial, Roboto, sans-serif`; q.textAlign = 'center'; q.textBaseline = 'alphabetic'; q.lineJoin = 'round'; if ('letterSpacing' in q) q.letterSpacing = '9px'; };
+    const at = [String(year), SIGN.w / 2 + 4, SIGN.h - 70];
+    // The numerals, packed with bulbs like the ones in Times Square.
+    const n = document.createElement('canvas'), q = n.getContext('2d');
+    n.width = SIGN.w; n.height = SIGN.h; font(q);
+    q.lineWidth = 7; q.fillStyle = q.strokeStyle = lit ? '#e8852b' : '#111a2c'; q.strokeText(...at); q.fillText(...at);
+    q.globalCompositeOperation = 'source-atop';
+    q.fillStyle = lit ? '#fffbe8' : '#93a3ba';
+    q.beginPath();
+    for (let r = 0, y = 4; y < SIGN.h; y += 7.6, r++) for (let x = r % 2 ? 4.4 : 0; x < SIGN.w; x += 8.8) { q.moveTo(x + 3.3, y); q.arc(x, y, 3.3, 0, Math.PI * 2); }
+    q.fill();
+    font(g);
+    g.strokeStyle = 'rgba(8,14,28,.92)'; g.lineWidth = 26; g.strokeText(...at);   // a dark edge, clear of the map
+    if (lit) { g.shadowColor = '#f97316'; g.shadowBlur = 26; }
+    g.strokeStyle = lit ? '#f15e22' : '#64748b'; g.lineWidth = 13; g.strokeText(...at);
+    g.shadowBlur = 0;
+    g.drawImage(n, 0, 0);
     return c;
   }
-  function drawSign(ctx, x, y, s, year, lit, alpha) {
+  function drawSign(ctx, x, y, s, year, lit, alpha, brand = true) {
     const z = s / SIGN.s, put = (on, a) => { if (a > 0) { ctx.globalAlpha = alpha * a; ctx.drawImage(sign(year, on), x - SIGN.w / 2 * z, y - 30 * z, SIGN.w * z, SIGN.h * z); } };
     ctx.save();
     put(false, 1 - lit); put(true, lit);
-    if (logo.complete && logo.naturalWidth) {
+    if (brand && logo.complete && logo.naturalWidth) {
       ctx.globalAlpha = alpha;
       const lw = s * 2.4, lh = lw * logo.naturalHeight / logo.naturalWidth;
       const ly = y + (SIGN.h - 30 - 50) * z, m = 0.1 * s;
@@ -417,7 +428,7 @@
     if (ev) { show = null; midnight(ctx, proj3, t, base, P, ev, ev.at - ms, spot); return; }
 
     // In between: New York, on Santa's timing.
-    const soon = !!event(P, ms, SHOW + LEAD), c = P.cities.find((x) => x.name === HOME), at = spot(c), need = 108 * base;
+    const soon = !!event(P, ms, SHOW + LEAD), c = P.cities.find((x) => x.name === HOME), at = spot(c), need = 147 * base;
     if (show && (t < show.t0 || t > show.t0 + PERIOD)) show = null;
     if (!show) {
       if (soon || !at || at.room < need) return;
@@ -428,31 +439,31 @@
     if (!at || age > SHOW) return;
     const alpha = smooth(clamp(Math.min(age, SHOW - age) / FADE)) * show.seen;
     if (alpha < 0.01) return;
-    const R = 24 * base, plate = at.y - 14 * base, plateH = 38 * base, low = plate - plateH - R - 2 * base;
+    const R = 24 * base, plate = at.y - 14 * base, plateH = 24 * base, S = 60 * base, signTop = plate - plateH - 6 * base - 0.96 * S, low = signTop + 0.17 * S - R;
     const travel = Math.max(0, Math.min(64 * base, at.room - need)), y = low - travel * (1 - smooth(clamp((age - FADE) / 8000)));
     const landed = clamp((age - FADE - 7600) / 600);
     ctx.save();
     ctx.globalAlpha = alpha;
     pole(ctx, at.x, at.y, low - travel - R - 7 * base, 3 * base);
     drawBall(ctx, at.x, y, R, t, 0.15 + 0.35 * landed);
-    // The countdown, under the ball.
-    const [big, small] = togo(P, ms);
+    // Under it the year in lights, and under that the time left.
+    drawSign(ctx, at.x, signTop, S, P.year, 1, alpha, false);
+    const text = togo(P, ms);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = `800 ${Math.round(17 * base)}px ${FONT}`;
-    const pw = Math.max(ctx.measureText(big).width + 24 * base, 96 * base);
+    ctx.font = `800 ${Math.round(15 * base)}px ${FONT}`;
+    const pw = Math.max(ctx.measureText(text).width + 22 * base, 112 * base);
     ctx.fillStyle = 'rgba(11,20,36,.9)'; ctx.strokeStyle = '#f15e22'; ctx.lineWidth = 1.5 * base;
-    ctx.beginPath(); ctx.roundRect(at.x - pw / 2, plate - plateH, pw, plateH, 8 * base); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fff7ed'; ctx.fillText(big, at.x, plate - plateH + 14 * base);
-    ctx.font = `700 ${Math.round(10.5 * base)}px ${FONT}`; ctx.fillStyle = '#fde68a'; ctx.fillText(small, at.x, plate - 9.5 * base);
+    ctx.beginPath(); ctx.roundRect(at.x - pw / 2, plate - plateH, pw, plateH, 7 * base); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff7ed'; ctx.fillText(text, at.x, plate - plateH / 2 + 0.5 * base);
     ctx.restore();
   }
 
   /** Time left for the plate: days and hours, then hours and minutes, then minutes and seconds. */
   function togo(P, ms) {
     const s = Math.ceil((P.local - ms) / 1000), n = (v, one) => `${v} ${one}${v === 1 ? '' : 's'}`;
-    if (s <= 0) return ['Happy New Year!', String(P.year)];
+    if (s <= 0) return 'Happy New Year!';
     const d = Math.floor(s / 86400), hr = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
-    return [d ? `${n(d, 'day')} ${n(hr, 'hour')}` : hr ? `${n(hr, 'hour')} ${m} min` : `${m} min ${s % 60} s`, `to ${P.year}`];
+    return d ? `${n(d, 'day')} ${n(hr, 'hour')}` : hr ? `${n(hr, 'hour')} ${m} min` : `${m} min ${s % 60} s`;
   }
 
   function pole(ctx, x, foot, top, pw) {
