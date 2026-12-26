@@ -2,9 +2,10 @@
 /* New Year around the world (the Holiday switch, Dec 26 - Jan 1; js/holiday.js).
  *
  * Before New Year's Eve: a countdown to this device's midnight, light confetti,
- * and a ThousandEyes crystal ball glowing on a pole at the North Pole. For each
- * midnight on the way, and biggest of all for this device's own, the view pulls
- * back, the ball drops, the year lights up and rings run down the globe. From the
+ * and a ThousandEyes crystal ball that fades in over New York now and then with
+ * the days and hours left. For each midnight on the way, and biggest of all for
+ * this device's own, the view turns to the city celebrating and the ball drops
+ * there: 10 to 1, the year lights up, rings run over the globe. From the
  * first midnight (Kiribati, 10:00 UTC on Dec 31): fireworks over each city as
  * it reaches the new year, a golden midnight line sweeping west, and a banner
  * naming who just celebrated and who's next. City times come from the
@@ -239,16 +240,18 @@
     if (any) { ctx.fillStyle = 'rgba(253,224,71,.9)'; ctx.fill(); }
   }
 
-  // ── The ball at the North Pole ─────────────────────────────────
-  // The globe is the building: a pole stands on the North Pole with a crystal
-  // ball on it. It rests there, small and glowing, until a midnight comes; then
-  // the pole rises, the ball slides down it, the year lights up and rings of
-  // light run down the Earth. The ball (a rippling light show over triangles of
-  // crystal) and the sign are pre-drawn: too many shapes to draw every frame.
+  // ── The ball ──────────────────────────────────────────────
+  // A crystal ball on a pole over New York, upright on the screen so it reads
+  // at any zoom. It fades in and out on Santa's timing, sliding down to a plate
+  // with the time left. At each midnight around the world it's in the city
+  // celebrating: a 10-to-1 count, the year lights up and rings of light spread
+  // over the globe. The ball (a rippling light show over triangles of crystal)
+  // and the sign are pre-drawn: too many shapes to draw every frame.
+  const HOME = 'New York';
+  const PERIOD = 32000, SHOW = PERIOD * 0.55;   // as Santa's (js/santa.js)
   const BIG = { drop: 60e3, stay: 25e3 };    // this device's own midnight
   const ZONE = { drop: 20e3, stay: 12e3 };   // every other one on the way
-  const FADE = 1500, LEAD = 3000;            // the pole rising; the camera sets off this long before a drop
-  const TOP = 1.8, HIGH = 1.6, LOW = 1.27, REST = 1.1;   // Earth radii: pole top, ball at the start, landed, at rest
+  const FADE = 1500, LEAD = 3000;            // the camera sets off LEAD before a drop
   const clamp = (v) => Math.max(0, Math.min(1, v));
   const smooth = (v) => v * v * (3 - 2 * v);
   const rnd = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
@@ -292,7 +295,6 @@
   }
   /** The ball: halo, crystal, sparkles. R: its radius; hot: 0-1, extra glow (more in the landing flash). */
   function drawBall(ctx, x, y, R, t, hot) {
-    if (frames.length < STEPS) buildFrame();   // one a frame, so nothing stalls
     ctx.save();
     ctx.translate(x, y);
     const H = R * (2.6 + 1.7 * hot), gl = ctx.createRadialGradient(0, 0, R * 0.6, 0, 0, H);
@@ -339,24 +341,27 @@
     if (logo.complete && logo.naturalWidth) {
       ctx.globalAlpha = alpha;
       const lw = s * 2.4, lh = lw * logo.naturalHeight / logo.naturalWidth;
-      ctx.drawImage(logo, x - lw / 2, y + (SIGN.h - 30 - 50) * z, lw, lh);
+      const ly = y + (SIGN.h - 30 - 50) * z, m = 0.1 * s;
+      ctx.fillStyle = 'rgba(11,20,36,.88)'; ctx.beginPath(); ctx.roundRect(x - lw / 2 - m, ly - m * 0.6, lw + 2 * m, lh + 1.2 * m, m); ctx.fill();   // keeps it clear of map labels
+      ctx.drawImage(logo, x - lw / 2, ly, lw, lh);
     }
     ctx.restore();
   }
 
-  /** Rings of light running from the pole down the Earth after a landing. */
-  function rings(ctx, proj3, base, age, stay) {
-    const RUN = 5200;
+  /** Rings of light spreading over the Earth from the city after a landing. */
+  function rings(ctx, proj3, city, base, age, stay) {
+    const RUN = 5200, C = vec(city.lon, city.lat), N = vec(city.lon, city.lat + 90), E = vec(city.lon + 90, 0);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'round';
     for (let i = 0; i < 12; i++) {
       const start = i < 3 ? i * 480 : (i - 2) * 2600, u = (age - start) / RUN;
       if (start > stay - RUN || u <= 0 || u >= 1) continue;
-      const la = 84 - 150 * (1 - Math.pow(1 - u, 1.6)), a = (1 - u) * (i ? 0.6 : 1);
+      const far = (2 + 130 * (1 - Math.pow(1 - u, 1.6))) * Math.PI / 180, cf = 1.004 * Math.cos(far), sf = 1.004 * Math.sin(far), a = (1 - u) * (i ? 0.6 : 1);
       ctx.beginPath();
       let pen = false;
       for (let lo = 0; lo <= 360; lo += 5) {
-        const p = proj3(vec(lo, la, 1.004));
+        const x = sf * Math.cos(lo * Math.PI / 180), y = sf * Math.sin(lo * Math.PI / 180);
+        const p = proj3([0, 1, 2].map((j) => cf * C[j] + x * E[j] + y * N[j]));
         if (!p) { pen = false; continue; }
         ctx[pen ? 'lineTo' : 'moveTo'](p[0], p[1]); pen = true;
       }
@@ -394,59 +399,101 @@
     return stop ? { at: stop.at, stage: ZONE, stop } : null;
   }
 
-  function poleBall(ctx, cam, proj3, t, w, h, P, ms) {
-    const base = Math.max(0.7, Math.min(1.8, Math.min(w, h) / 800));   // text and size limits follow the screen
-    const ev = event(P, ms), left = ev ? ev.at - ms : 0, big = !!ev && ev.stage === BIG;
-    const act = ev ? smooth(clamp(Math.min(ev.stage.drop - left, left + ev.stage.stay) / FADE)) : 0;   // 0 at rest, 1 in a drop
-    const done = !!ev && left <= 0, age = done ? -left : 0;
-    // One Earth radius on screen, at the pole.
-    const u = cam.Rw * cam.D / Math.max(1, cam.C[2] - cam.Rw * 1.2 * cam.c[2] + cam.D);
-    const mix = (a, b) => a + (b - a) * act;
-    const topR = mix(REST + 0.08, TOP), ballR = mix(REST, ev ? HIGH + (LOW - HIGH) * clamp(1 - left / ev.stage.drop) : REST);
-    const foot = proj3([0, 0, 1.002]), top = proj3([0, 0, topR]), at = proj3([0, 0, ballR]);
-    if (done) rings(ctx, proj3, base, age, ev.stage.stay);
-    if (!top) return;
-    const R = mix(Math.min(0.085 * u, 26 * base), Math.min(0.2 * u, 66 * base));
+  const placeOf = (P, ev) => ev.stop && P.cities.find((x) => x.name === ev.stop.names[0]);
+  let show = null;   // the appearance under way in New York
 
-    if (foot) {   // the light it throws on the ice
-      const r = u * mix(0.3, 0.75), hot = 0.25 + 0.3 * (done ? act : 0), g = ctx.createRadialGradient(foot[0], foot[1], 0, foot[0], foot[1], r);
-      g.addColorStop(0, `rgba(255,170,90,${hot})`); g.addColorStop(1, 'rgba(241,94,34,0)');
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(foot[0], foot[1], r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  function cityBall(ctx, cam, proj3, t, w, h, P, ms) {
+    if (frames.length < STEPS) buildFrame();   // one a frame, so nothing stalls
+    const base = Math.max(0.7, Math.min(1.8, Math.min(w, h) / 800));   // sized to the screen, whatever the zoom
+    const bn = bannerBox();
+    /** Where the stand's foot is, and the space above it; null when the city's out of view. */
+    const spot = (c) => {
+      const p = c && proj3(vec(c.lon, c.lat, 1.002));
+      if (!p || p[0] < 70 * base || p[0] > 2 * cam.C[0] - 70 * base || p[1] > h * 0.76) return null;
+      const under = bn && p[0] > bn.left - 80 * base && p[0] < bn.right + 80 * base;
+      return { x: p[0], y: p[1], room: p[1] - (under ? bn.bottom + 8 : 12) };
+    };
+    const ev = event(P, ms);
+    if (ev) { show = null; midnight(ctx, proj3, t, base, P, ev, ev.at - ms, spot); return; }
+
+    // In between: New York, on Santa's timing.
+    const soon = !!event(P, ms, SHOW + LEAD), c = P.cities.find((x) => x.name === HOME), at = spot(c), need = 108 * base;
+    if (show && (t < show.t0 || t > show.t0 + PERIOD)) show = null;
+    if (!show) {
+      if (soon || !at || at.room < need) return;
+      show = { t0: t, seen: 0 };
     }
-    // The pole, from the ice (or from the horizon, when the pole itself is over it).
-    let low = foot;
-    for (let r = 1.02; !low && r < topR; r += 0.02) low = proj3([0, 0, r]);
-    if (low) {
-      const pw = Math.max(1.6, Math.min(6, u * 0.016)) * (0.6 + 0.4 * act);
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = '#64748b'; ctx.lineWidth = pw; ctx.beginPath(); ctx.moveTo(low[0], low[1]); ctx.lineTo(top[0], top[1]); ctx.stroke();
-      ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = pw * 0.4; ctx.stroke();
-      ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(top[0], top[1], pw * 0.8, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
-    const flash = done ? 1.6 * Math.exp(-age / 450) : 0;
-    const room = foot ? act * smooth(clamp((foot[1] / h - 0.1) / 0.12)) : 0;   // no sign when it'd be cut off at the top
-    if (room > 0) {
-      const s = Math.min(0.37 * u, 120 * base) * (0.7 + 0.3 * act), flick = age < 500 ? (Math.floor(age / 70) % 2 ? 1 : 0.35) : 1;
-      drawSign(ctx, foot[0], foot[1] + s * 0.12, s, P.year, done ? flick : 0, room);
-    }
-    if (at) {
-      drawBall(ctx, at[0], at[1], R * (1 + 0.1 * flash), t, done ? act + flash : 0.25 * (1 + Math.sin(t / 900)) * (1 - act) + act * clamp(1 - left / 10e3) * 0.7);
-      if (done) burst(ctx, at[0], at[1], base, age, big);
-      if (ev && !done && left <= 10e3) {   // 10 to 1, beside the ball: each number pops in, then fades for the next
-        const n = Math.ceil(left / 1000), into = n - left / 1000, size = Math.min(0.6 * u, 130 * base) * (1.25 - 0.25 * Math.min(1, into * 4));
-        ctx.save();
-        ctx.globalAlpha = act * Math.min(1, (1 - into) * 4);
-        ctx.font = `800 ${Math.round(size)}px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-        const x = at[0] + R * 1.8;
-        ctx.strokeStyle = 'rgba(241,94,34,.35)'; ctx.lineWidth = size * 0.16; ctx.strokeText(n, x, at[1]);
-        ctx.strokeStyle = '#f15e22'; ctx.lineWidth = size * 0.06; ctx.strokeText(n, x, at[1]);
-        ctx.fillStyle = '#fff7ed'; ctx.fillText(n, x, at[1]);
-        ctx.restore();
-      }
-    }
+    const age = t - show.t0;
+    show.seen += ((at && at.room >= need ? 1 : 0) - show.seen) * 0.12;   // fades if the city turns out of view
+    if (!at || age > SHOW) return;
+    const alpha = smooth(clamp(Math.min(age, SHOW - age) / FADE)) * show.seen;
+    if (alpha < 0.01) return;
+    const R = 24 * base, plate = at.y - 14 * base, plateH = 38 * base, low = plate - plateH - R - 2 * base;
+    const travel = Math.max(0, Math.min(64 * base, at.room - need)), y = low - travel * (1 - smooth(clamp((age - FADE) / 8000)));
+    const landed = clamp((age - FADE - 7600) / 600);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    pole(ctx, at.x, at.y, low - travel - R - 7 * base, 3 * base);
+    drawBall(ctx, at.x, y, R, t, 0.15 + 0.35 * landed);
+    // The countdown, under the ball.
+    const [big, small] = togo(P, ms);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `800 ${Math.round(17 * base)}px ${FONT}`;
+    const pw = Math.max(ctx.measureText(big).width + 24 * base, 96 * base);
+    ctx.fillStyle = 'rgba(11,20,36,.9)'; ctx.strokeStyle = '#f15e22'; ctx.lineWidth = 1.5 * base;
+    ctx.beginPath(); ctx.roundRect(at.x - pw / 2, plate - plateH, pw, plateH, 8 * base); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff7ed'; ctx.fillText(big, at.x, plate - plateH + 14 * base);
+    ctx.font = `700 ${Math.round(10.5 * base)}px ${FONT}`; ctx.fillStyle = '#fde68a'; ctx.fillText(small, at.x, plate - 9.5 * base);
+    ctx.restore();
+  }
+
+  /** Time left for the plate: days and hours, then hours and minutes, then minutes and seconds. */
+  function togo(P, ms) {
+    const s = Math.ceil((P.local - ms) / 1000), n = (v, one) => `${v} ${one}${v === 1 ? '' : 's'}`;
+    if (s <= 0) return ['Happy New Year!', String(P.year)];
+    const d = Math.floor(s / 86400), hr = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
+    return [d ? `${n(d, 'day')} ${n(hr, 'hour')}` : hr ? `${n(hr, 'hour')} ${m} min` : `${m} min ${s % 60} s`, `to ${P.year}`];
+  }
+
+  function pole(ctx, x, foot, top, pw) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#64748b'; ctx.lineWidth = pw; ctx.beginPath(); ctx.moveTo(x, foot); ctx.lineTo(x, top); ctx.stroke();
+    ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = pw * 0.4; ctx.stroke();
+    ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(x, top, pw * 0.9, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  /** The real thing: 10 to 1, the year lighting up, confetti, rings over the globe. */
+  function midnight(ctx, proj3, t, base, P, ev, left, spot) {
+    const c = placeOf(P, ev), big = ev.stage === BIG, done = left <= 0, age = done ? -left : 0;
+    const act = smooth(clamp(Math.min(ev.stage.drop - left, left + ev.stage.stay) / FADE));
+    if (!c) return;
+    if (done) rings(ctx, proj3, c, base, age, ev.stage.stay);
+    const at = spot(c);
+    if (!at) return;
+    const k = base * Math.min(big ? 1.1 : 1, at.room / (258 * base));   // smaller where there's little space above the city
+    if (k < 0.45 * base) return;
+    const R = 44 * k, s = 76 * k, signTop = at.y - 14 * k - 1.62 * s, low = signTop - R + 2 * k;
+    const travel = Math.max(0, Math.min(190 * k, low - R - 10 * k - (at.y - at.room))), y = low - travel * clamp(left / ev.stage.drop);
+    const flash = done ? 1.6 * Math.exp(-age / 450) : 0, flick = age < 500 ? (Math.floor(age / 70) % 2 ? 1 : 0.35) : 1;
+    ctx.save();
+    ctx.globalAlpha = act;
+    pole(ctx, at.x, at.y, low - travel - R - 7 * k, 5 * k);
+    drawSign(ctx, at.x, signTop, s, P.year, done ? flick : 0, act);
+    drawBall(ctx, at.x, y, R * (1 + 0.1 * flash), t, done ? act + flash : 0.15 + clamp(1 - left / 10e3) * 0.7);
+    ctx.restore();
+    if (done) { burst(ctx, at.x, y, base, age, big); return; }
+    if (left > 10e3) return;
+    // 10 to 1, beside the ball: each number pops in, then fades for the next.
+    const n = Math.ceil(left / 1000), into = n - left / 1000, size = 104 * k * (1.25 - 0.25 * Math.min(1, into * 4)), x = at.x + R * 1.8;
+    ctx.save();
+    ctx.globalAlpha = act * Math.min(1, (1 - into) * 4);
+    ctx.font = `800 ${Math.round(size)}px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(241,94,34,.35)'; ctx.lineWidth = size * 0.16; ctx.strokeText(n, x, y);
+    ctx.strokeStyle = '#f15e22'; ctx.lineWidth = size * 0.06; ctx.strokeText(n, x, y);
+    ctx.fillStyle = '#fff7ed'; ctx.fillText(n, x, y);
+    ctx.restore();
   }
 
   let warned = false;
@@ -456,13 +503,10 @@
     banner: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.2 7.3 7.3 2.2-7.3 2.2L12 20.5l-2.2-7.3L2.5 11l7.3-2.2z"/></svg>'
       + '<p><b class="ny-head"></b> <span class="ny-clock"></span><br><span class="ny-line"></span></p>',
     tick,
-    /** Around a midnight: the view js/app.js should pull back to (see stepShot there). */
+    /** Around a midnight: the city js/app.js should turn to, a little below the middle (see stepShot there). */
     shot(ms) {
-      const P = schedule(ms), ev = event(P, ms, LEAD);
-      if (!ev) return null;
-      const c = ev.stop && P.cities.find((x) => x.name === ev.stop.names[0]);
-      const bn = bannerBox();
-      return { key: ev.at, lon: c ? c.lon : -new Date(ms).getTimezoneOffset() / 4, lat: 26, top: TOP, y: (bn ? bn.bottom : 60) + 12 };
+      const P = schedule(ms), ev = event(P, ms, LEAD), c = ev && placeOf(P, ev);
+      return c ? { key: ev.at, lon: c.lon, lat: Math.min(75, c.lat + 14) } : null;
     },
     draw(ctx, cam, proj3, k, w, h) {
       const t = NY.at != null ? NY.at : performance.now(), ms = window.Holiday.now(), P = schedule(ms);
@@ -472,7 +516,7 @@
         lights(ctx, proj3, k, P, ms);
         midnightLine(ctx, cam, proj3, k, P, ms, t);
         fireworks(ctx, proj3, k, w, h, P, ms, t);
-        poleBall(ctx, cam, proj3, t, w, h, P, ms);
+        cityBall(ctx, cam, proj3, t, w, h, P, ms);
       } catch (e) {
         if (!warned) { warned = true; console.warn('[holiday]', e); }
       }

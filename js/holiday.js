@@ -76,7 +76,7 @@
     register(n, th) { themes[n] = th; show(); },
     get on() { return shown !== null; },
     get theme() { return name; },
-    /** Where the theme wants the camera now ({ key, lon, lat, top, y }), or null. */
+    /** Where the theme wants the camera now ({ key, lon, lat }), or null. */
     shot() {
       const th = shown && themes[shown];
       return th && th.shot ? th.shot(now()) : null;

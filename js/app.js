@@ -194,7 +194,7 @@
     const tgt = layoutCache || (layoutCache = measureLayout());
     if (!layCur) { layCur = { ...tgt }; return; }
     const f = 1 - Math.pow(0.88, dt / 16);
-    for (const k of ['cx', 'cy', 'base']) layCur[k] += (tgt[k] + (k === 'cy' && S.shot ? S.shot.dy : 0) - layCur[k]) * f;
+    for (const k of ['cx', 'cy', 'base']) layCur[k] += (tgt[k] - layCur[k]) * f;
   }
   function invalidateLayout(snap) { layoutCache = null; if (snap) layCur = null; }
   function measureLayout() {
@@ -1487,26 +1487,19 @@
     view.lat = clampLat(view.lat + v.lat * dt);
   }
 
-  /** A holiday moment at the North Pole (the New Year's ball, js/newyear.js):
-   *  the tour waits while the view pulls back until the top of the pole fits
-   *  under the banner, then goes back to its outage. Never while someone is
-   *  using the globe, and touching it ends it. */
-  const SHOT_IDLE_MS = 20000, SHOT_ZOOM_MIN = 0.45;
+  /** A holiday moment in one city (the New Year's ball, js/newyear.js): the
+   *  tour waits while the view turns there, then goes back to its outage.
+   *  Never while someone is using the globe, and touching it ends it. */
+  const SHOT_IDLE_MS = 20000;
   function stepShot(now) {
     const want = cam && window.Holiday && window.Holiday.on ? window.Holiday.shot() : null;
     if (!want && !S.shot) return;
     const free = !(S.dragging || S.grab || S.spin || S.guideOpen || S.pathOpen) && (S.touring || now - S.lastInput > SHOT_IDLE_MS);
     if (want && free) {
       if (!S.shot || S.shot.key !== want.key || (S.flight && S.flight !== S.shot.flight)) {
-        const L = layoutCache || (layoutCache = measureLayout()), dy = S.h * 0.07, f = want.lat * RAD;
-        let zoom = DEFAULT_ZOOM;
-        for (; zoom > SHOT_ZOOM_MIN; zoom -= 0.01) {
-          const c = makeCamera({ cx: L.cx, cy: L.cy + dy }, L.base * zoom, want.lon, want.lat, { x: 0, y: 0 });
-          if (c.C[1] - c.Rw * want.top * Math.cos(f) * c.D / (c.C[2] - c.Rw * want.top * Math.sin(f) + c.D) >= want.y) break;
-        }
-        S.flight = { interp: d3.geoInterpolate([view.lon, view.lat], [want.lon, want.lat]), z0: view.zoom, z1: zoom, lift: 0, t0: now, dur: 2800 };
+        S.flight = { interp: d3.geoInterpolate([view.lon, view.lat], [want.lon, want.lat]), z0: view.zoom, z1: DEFAULT_ZOOM, lift: 0, t0: now, dur: 2800 };
         S.vel.lon = S.vel.lat = 0;
-        S.shot = { key: want.key, flight: S.flight, dy };
+        S.shot = { key: want.key, flight: S.flight };
       }
       S.tourT0 = now;
     } else {
