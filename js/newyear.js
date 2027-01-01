@@ -467,6 +467,29 @@
   let ballUp = 0;    // how visible the ball is, 0-1
   let spotlight = null;   // where it is on screen ({ x, y, r }), for clicks
   const LINK = 'https://nycnyeball.live';   // a click on the ball opens this
+  const TIP = 'See my crystal on the NYE ball!';
+  const onBall = (x, y) => !!spotlight && ballUp > 0.3 && Math.hypot(x - spotlight.x, y - spotlight.y) <= spotlight.r;
+
+  // The label beside the ball while a mouse is on it (checked every frame, as the ball moves too).
+  let mouse = null, tip = null;
+  window.addEventListener('pointermove', (e) => {
+    mouse = e.pointerType === 'mouse' && e.target.id === 'globe' ? { x: e.clientX, y: e.clientY } : null;
+  }, { passive: true, capture: true });
+  document.addEventListener('pointerleave', () => { mouse = null; });
+  function hoverTip() {
+    const show = !!mouse && onBall(mouse.x, mouse.y);
+    if (!tip) {
+      if (!show) return;
+      tip = document.createElement('div');
+      tip.className = 'ball-tip'; tip.textContent = TIP;
+      document.body.appendChild(tip);
+    }
+    if (tip.hidden === show) tip.hidden = !show;
+    if (!show) return;
+    const { x, y, r } = spotlight, w = tip.offsetWidth, h = tip.offsetHeight;
+    const left = x + r + 10 + w > window.innerWidth - 8 ? x - r - 10 - w : x + r + 10;
+    tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(Math.max(8, y - h / 2))}px)`;
+  }
 
   function cityBall(ctx, cam, proj3, t, w, h, P, ms) {
     if (frames.length < STEPS) buildFrame();   // one a frame, so nothing stalls
@@ -586,7 +609,7 @@
       + '<p><b class="ny-head"></b> <span class="ny-clock"></span><br><span class="ny-line"></span></p>',
     tick,
     /** The link under a point: the ball's, while it's showing. */
-    linkAt: (x, y) => (spotlight && ballUp > 0.3 && Math.hypot(x - spotlight.x, y - spotlight.y) <= spotlight.r ? LINK : null),
+    linkAt: (x, y) => (onBall(x, y) ? LINK : null),
     /** Around a midnight: the city js/app.js should turn to, a little below the middle (see stepShot there). */
     shot(ms) {
       const P = schedule(ms), ev = event(P, ms, LEAD), c = ev && placeOf(P, ev);
@@ -604,6 +627,7 @@
         const up = ballUp.toFixed(2);
         if (!bannerEl) bannerEl = document.querySelector('.holiday-banner');
         if (bannerEl.style.opacity !== String(+up)) bannerEl.style.opacity = up;
+        hoverTip();
       } catch (e) {
         if (!warned) { warned = true; console.warn('[holiday]', e); }
       }

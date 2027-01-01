@@ -45,6 +45,8 @@
       banner.classList.remove('hush');
       banner.classList.toggle('newyear', shown === 'newyear');
       banner.style.opacity = '';
+      const tip = document.querySelector('.ball-tip');
+      if (tip) tip.hidden = true;
       banner.innerHTML = active ? th.banner || '' : '';
     }
     banner.hidden = !active || !th.banner;
