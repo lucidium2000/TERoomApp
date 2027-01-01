@@ -465,10 +465,12 @@
   const placeOf = (P, ev) => ev.stop && P.cities.find((x) => x.name === ev.stop.names[0]);
   let show = null;   // the appearance under way in New York
   let ballUp = 0;    // how visible the ball is, 0-1
+  let spotlight = null;   // where it is on screen ({ x, y, r }), for clicks
+  const LINK = 'https://nycnyeball.live';   // a click on the ball opens this
 
   function cityBall(ctx, cam, proj3, t, w, h, P, ms) {
     if (frames.length < STEPS) buildFrame();   // one a frame, so nothing stalls
-    ballUp = 0;
+    ballUp = 0; spotlight = null;
     const base = SIZE * Math.max(0.7, Math.min(1.8, Math.min(w, h) / 800));   // sized to the screen, whatever the zoom
     const bn = bannerBox();
     /** Where the stand's foot is, and the space above it; null when the city's out of view. */
@@ -503,6 +505,7 @@
     mast(ctx, at.x, low - travel - R - 7 * base, signTop + 2, R);
     steel(ctx, at.x, at.y - 12 * base, at.y, 4 * base);   // down to the city
     drawBall(ctx, at.x, y, R, t, 0.1 + 0.25 * landed);
+    spotlight = { x: at.x, y, r: Math.max(R, 26) };
     // Under it the year in lights, and under that the time left.
     drawSign(ctx, at.x, signTop, W, P.year, 1, alpha, t);
     strip(ctx, at.x, signTop + signH, W, slip);
@@ -557,6 +560,7 @@
     mast(ctx, at.x, low - travel - R - 7 * k, signTop + 2, R);
     steel(ctx, at.x, at.y - 13 * k, at.y, 6 * k);   // down to the city
     drawBall(ctx, at.x, y, R * (1 + 0.1 * flash), t, hot);
+    spotlight = { x: at.x, y, r: Math.max(R, 26) };
     drawSign(ctx, at.x, signTop, W, P.year, done ? flick : 0, act, t);
     strip(ctx, at.x, signTop + signH, W, slip);
     if (logo.complete && logo.naturalWidth) { const lw = Math.min(W * 0.8, (slip - 10 * k) * logo.naturalWidth / logo.naturalHeight), lh = lw * logo.naturalHeight / logo.naturalWidth; ctx.drawImage(logo, at.x - lw / 2, signTop + signH + (slip - lh) / 2, lw, lh); }
@@ -581,6 +585,8 @@
     banner: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.2 7.3 7.3 2.2-7.3 2.2L12 20.5l-2.2-7.3L2.5 11l7.3-2.2z"/></svg>'
       + '<p><b class="ny-head"></b> <span class="ny-clock"></span><br><span class="ny-line"></span></p>',
     tick,
+    /** The link under a point: the ball's, while it's showing. */
+    linkAt: (x, y) => (spotlight && ballUp > 0.3 && Math.hypot(x - spotlight.x, y - spotlight.y) <= spotlight.r ? LINK : null),
     /** Around a midnight: the city js/app.js should turn to, a little below the middle (see stepShot there). */
     shot(ms) {
       const P = schedule(ms), ev = event(P, ms, LEAD), c = ev && placeOf(P, ev);

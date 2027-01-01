@@ -289,6 +289,7 @@
   const inRect = (x, y, r) => r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
   window.addEventListener('click', (e) => {
     if (!on || !hot || !onGlobe(e)) return;
+    if (window.Holiday && window.Holiday.linkAt(e.clientX, e.clientY)) return;   // the New Year's ball is in front
     const onCard = inRect(e.clientX, e.clientY, hot.rect);
     const onPlane = (e.clientX - hot.x) ** 2 + (e.clientY - hot.y) ** 2 < (e.pointerType === 'touch' ? 22 : 12) ** 2;
     // Touch: the first tap shows the card, tapping the card opens it. Mouse: the plane or the card.

@@ -73,10 +73,15 @@
 
   window.Holiday = {
     now,
-    /** A theme: { info, banner? (html), draw(ctx, cam, proj3, k, w, h), tick?(bannerEl, ms), shot?(ms) }. */
+    /** A theme: { info, banner? (html), draw(ctx, cam, proj3, k, w, h), tick?(bannerEl, ms), shot?(ms), linkAt?(x, y) }. */
     register(n, th) { themes[n] = th; show(); },
     get on() { return shown !== null; },
     get theme() { return name; },
+    /** The web address a click at this point opens, or null (the New Year's ball). */
+    linkAt(x, y) {
+      const th = shown && themes[shown];
+      return th && th.linkAt ? th.linkAt(x, y) : null;
+    },
     /** Where the theme wants the camera now ({ key, lon, lat }), or null. */
     shot() {
       const th = shown && themes[shown];

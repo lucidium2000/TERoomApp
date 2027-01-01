@@ -3047,7 +3047,12 @@
   });
 
   // Mouse position over the globe, for weather on the city under it.
-  canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') S.mouse = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    S.mouse = { x: e.clientX, y: e.clientY, t: performance.now() };
+    const cur = !S.dragging && window.Holiday && window.Holiday.linkAt(e.clientX, e.clientY) ? 'pointer' : '';
+    if (canvas.style.cursor !== cur) canvas.style.cursor = cur;
+  });
   canvas.addEventListener('pointerleave', () => { S.mouse = null; });
   canvas.addEventListener('pointermove', (e) => {
     if (!pts.has(e.pointerId)) return;
@@ -3105,6 +3110,14 @@
   function endPointer(e) {
     pts.delete(e.pointerId);
     if (pts.size < 2) { if (pinch) bakeLean(); pinch = 0; mid = null; }
+    // The New Year's ball opens its own site.
+    const link = down && !down.moved && e.type === 'pointerup' && window.Holiday && window.Holiday.linkAt(e.clientX, e.clientY);
+    if (link) {
+      lastTap = null; down = null; S.dragging = false;
+      sfx('select');
+      window.open(link, '_blank', 'noopener');
+      return;
+    }
     // Double tap: zoom in on that spot.
     if (down && !down.moved && e.type === 'pointerup') {
       const t = now();
